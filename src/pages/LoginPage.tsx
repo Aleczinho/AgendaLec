@@ -47,17 +47,19 @@ export const LoginPage = ({ initialMode = 'login' }: LoginPageProps) => {
         : undefined
       setErrorMessage(
         status === 429 || /too many requests|rate limit/i.test(message)
-          ? 'O Supabase limitou temporariamente as tentativas. Aguarde alguns minutos antes de tentar novamente. Se continuar, confira Authentication > Rate Limits no painel do projeto.'
-          : /invalid api key/i.test(message)
-            ? 'A chave de acesso do Supabase está inválida. Confira VITE_SUPABASE_PUBLISHABLE_KEY no .env e reinicie o servidor.'
-            : message || 'Não foi possível concluir a operação.'
+          ? 'Muitas tentativas. Aguarde alguns minutos e tente novamente.'
+          : /invalid login credentials/i.test(message)
+            ? 'Confira seu e-mail e sua senha e tente novamente.'
+            : /email not confirmed/i.test(message)
+              ? 'Confirme seu e-mail antes de entrar.'
+              : 'Não foi possível concluir a operação. Verifique sua conexão e tente novamente.'
       )
     } finally {
       setIsLoading(false)
     }
   }
 
-  const title = mode === 'register' ? 'Criar conta' : mode === 'reset' ? 'Redefinir senha' : 'Bem-vindo(a)'
+  const title = mode === 'register' ? 'Criar conta' : mode === 'reset' ? 'Redefinir senha' : 'Entrar'
 
   return (
     <section className="auth-page">

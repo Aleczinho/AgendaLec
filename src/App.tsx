@@ -6,6 +6,16 @@ import { ThemeProvider } from '@/app/providers/ThemeProvider'
 import AuthLayout from '@/app/layouts/AuthLayout'
 import UserLayout from '@/app/layouts/UserLayout'
 
+import { AccessProvider, useAccess } from '@/platform/Access'
+
+const Profile = lazy(() => import('@/platform/Profile'))
+const Messages = lazy(() => import('@/platform/Messages'))
+const Search = lazy(() => import('@/platform/Insights').then(m=>({default:m.Search})))
+const Reports = lazy(() => import('@/platform/Insights').then(m=>({default:m.Reports})))
+const Notifications = lazy(() => import('@/platform/Insights').then(m=>({default:m.Notifications})))
+const Focus = lazy(() => import('@/platform/Focus'))
+const Planner = lazy(() => import('@/platform/PlannerPage'))
+const Admin = lazy(() => import('@/platform/Admin'))
 const CalendarPage = lazy(() => import('@/pages/CalendarPage').then(module => ({ default: module.CalendarPage })))
 const DashboardPage = lazy(() => import('@/pages/DashboardPage').then(module => ({ default: module.DashboardPage })))
 const LoginPage = lazy(() => import('@/pages/LoginPage').then(module => ({ default: module.LoginPage })))
@@ -15,12 +25,13 @@ const SettingsPage = lazy(() => import('@/pages/SettingsPage').then(module => ({
 const AppRoutes = () => {
   const { isAuthenticated, loading, user } = useAuth()
 
+  const { role, available, flags } = useAccess()
   if (loading) {
-    return <div role="status" className="p-6 text-center">Carregando...</div>
+    return <div role="status" className="calendar-loading">Carregando...</div>
   }
 
   return (
-    <Suspense fallback={<div role="status" className="p-6 text-center">Carregando página...</div>}>
+    <Suspense fallback={<div role="status" className="calendar-loading">Carregando página...</div>}>
       <Routes>
         <Route
           element={isAuthenticated ? <Navigate to="/calendar" replace /> : <AuthLayout />}
@@ -28,6 +39,8 @@ const AppRoutes = () => {
           <Route path="/login" element={<LoginPage key="login" />} />
           <Route path="/register" element={<LoginPage key="register" initialMode="register" />} />
         </Route>
+        <Route path="/admin/:section?" element={isAuthenticated && role === 'ADMIN'
+          ? <Admin /> : <Navigate to={isAuthenticated ? '/overview' : '/login'} replace />} />
         <Route
           element={isAuthenticated ? <UserLayout /> : <Navigate to="/login" replace />}
         >
@@ -37,6 +50,14 @@ const AppRoutes = () => {
           <Route path="/agenda/:date?" element={<Navigate to="/calendar" replace />} />
           <Route path="/calendars" element={<Navigate to="/calendar" replace />} />
           <Route path="/routine" element={<RoutinePage />} />
+          {available && <Route path="/profile" element={<Profile />} />}
+          {available && <Route path="/feedback" element={<Messages />} />}
+          {available && <Route path="/notifications" element={<Notifications />} />}
+          {flags.search && <Route path="/search" element={<Search />} />}
+          {flags.reports && <Route path="/reports" element={<Reports />} />}
+          {flags.focus && <Route path="/focus" element={<Focus />} />}
+          {available && (['tasks','habits','categories','notes','goals'] as const).map(kind =>
+            flags[kind] !== false && <Route key={kind} path={'/'+kind} element={<Planner key={kind} kind={kind} />} />)}
           <Route path="/settings" element={<SettingsPage userId={user?.id ?? ''} />} />
         </Route>
         <Route
@@ -50,13 +71,15 @@ const AppRoutes = () => {
 
 function App() {
   return (
-    <ThemeProvider>
-      <AuthProvider>
-        <CalendarProvider>
-          <AppRoutes />
-        </CalendarProvider>
-      </AuthProvider>
-    </ThemeProvider>
+    <AuthProvider>
+      <AccessProvider>
+        <ThemeProvider>
+          <CalendarProvider>
+            <AppRoutes />
+          </CalendarProvider>
+        </ThemeProvider>
+      </AccessProvider>
+    </AuthProvider>
   )
 }
 

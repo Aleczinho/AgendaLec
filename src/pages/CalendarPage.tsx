@@ -1,3 +1,8 @@
+import { DayPlan } from '@/platform/AgendaExtras'
+import { useAccess } from '@/platform/Access'
+import { Dialog } from '@/components/ui/Dialog'
+import { WeekStrip } from '@/components/calendar/WeekStrip'
+import { dateToLocalISO } from '@/lib/routines'
 import { useEffect, useMemo, useState } from 'react'
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
@@ -16,6 +21,8 @@ import { errorMessage as formatErrorMessage } from '@/lib/errors'
 import { formatClock } from '@/lib/timeFormat'
 
 export const CalendarPage = () => {
+  const { available } = useAccess()
+  const [layers,setLayers] = useState({Compromissos:true,Rotinas:true,Feriados:true})
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const {
@@ -84,7 +91,7 @@ export const CalendarPage = () => {
       id: occurrence.id,
       title: occurrence.title,
       start_at: `${occurrence.date}T${(occurrence.startTime ?? occurrence.startEarliest ?? '00:00').slice(0, 5)}:00`,
-      color: occurrence.status === 'possible' ? '#9a91a8' : '#6258d9',
+      color: occurrence.status === 'possible' ? 'var(--color-warning)' : 'var(--color-primary)',
       status: occurrence.status,
       isRoutine: true,
       scheduleType: occurrence.scheduleType,
@@ -99,13 +106,18 @@ export const CalendarPage = () => {
       start: routineTimeLabel(occurrence, timeFormat),
       end: '',
       allDay: false,
-      color: occurrence.status === 'possible' ? '#9a91a8' : '#6258d9',
+      color: occurrence.status === 'possible' ? 'var(--color-warning)' : 'var(--color-primary)',
       status: occurrence.status,
       isRoutine: true,
       scheduleType: occurrence.scheduleType,
     }))
-  const viewEvents = [...events, ...viewRoutineEvents]
-  const holidays = holidayRecords.map(holiday => ({
+  const viewEvents = [...(layers.Compromissos ? events : []), ...(layers.Rotinas ? viewRoutineEvents : [])].sort((a, b) => a.date.getTime() - b.date.getTime())
+  const counts = new Map<string, number>()
+  for (const event of viewEvents) {
+    const key = dateToLocalISO(event.date)
+    counts.set(key, (counts.get(key) ?? 0) + 1)
+  }
+  const holidays = (layers.Feriados ? holidayRecords : []).map(holiday => ({
     date: new Date(`${holiday.date}T00:00:00`),
     name: holiday.name,
   }))
@@ -122,6 +134,7 @@ export const CalendarPage = () => {
     else if (view === 'week') nextDate.setDate(nextDate.getDate() + amount * 7)
     else {
       const next = shiftMonth(year, month, amount)
+      setSelectedDay(Math.min(selectedDay, new Date(next.year, next.month, 0).getDate()))
       setYear(next.year)
       setMonth(next.month)
       return
@@ -138,7 +151,8 @@ export const CalendarPage = () => {
   }
 
   useEffect(() => {
-    if (searchParams.get('new') !== 'event') return
+    const create = searchParams.get('new') === 'event'
+    if (!create && !searchParams.has('date')) return
 
     const dateValue = searchParams.get('date')
     let date = selectedDate
@@ -158,7 +172,8 @@ export const CalendarPage = () => {
     setDraftDate(date)
     setEditingEventId(null)
     setErrorMessage('')
-    setIsCreating(true)
+    if (create) setIsCreating(true)
+    else setView('day')
     setSearchParams({}, { replace: true })
   }, [searchParams, selectedDate, setSearchParams])
   const openEdit = (event: { id: string; isRoutine?: boolean; date?: Date }) => {
@@ -172,14 +187,6 @@ export const CalendarPage = () => {
     setIsCreating(true)
   }
 
-  useEffect(() => {
-    if (!isCreating) return
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setIsCreating(false)
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [isCreating])
 
   const editingRecord = records.find(event => event.id === editingEventId)
 
@@ -220,8 +227,8 @@ export const CalendarPage = () => {
         title: editingRecord.title,
         description: editingRecord.description ?? '',
         date: formatDateInput(new Date(Date.UTC(editingDate.getFullYear(), editingDate.getMonth(), editingDate.getDate()))),
-        start_time: eventTime(editingRecord.start_at),
-        end_time: eventTime(editingRecord.end_at),
+        start_time: formatClock(editingRecord.start_at),
+        end_time: formatClock(editingRecord.end_at),
         category: editingRecord.category ?? 'outros',
         all_day: Boolean(editingRecord.all_day),
         certainty: editingRecord.certainty ?? 'confirmed',
@@ -262,9 +269,7 @@ export const CalendarPage = () => {
     <section className="calendar-page">
       <header className="page-heading calendar-page-heading">
         <div>
-          <p className="eyebrow">Sua rotina, em um só lugar</p>
           <h1>Calendário</h1>
-          <p className="page-subtitle">Adicione compromissos pontuais aqui. Para afazeres que se repetem, use Rotina.</p>
         </div>
         <button type="button" className="btn btn-primary calendar-create-button" onClick={() => openCreate()} aria-label="Adicionar compromisso">
           <Plus size={18} /> <span>Adicionar compromisso</span>
@@ -300,11 +305,19 @@ export const CalendarPage = () => {
           </div>
         </div>
 
+        <details className="calendar-layers">
+          <summary>Exibir no calendário</summary>
+          <div className="tools">
+            {(Object.keys(layers) as (keyof typeof layers)[]).map(name=>
+              <label key={name}><input type="checkbox" checked={layers[name]}
+                onChange={()=>setLayers({...layers,[name]:!layers[name]})}/> {name}</label>)}
+          </div>
+        </details>
         {calendarDataError && <p role="alert" className="inline-error">{calendarDataError} Atualize a página ou tente novamente.</p>}
         {routineDataError && <p role="alert" className="inline-error">{routineDataError}</p>}
         {errorMessage && <p role="alert" className="inline-error">{errorMessage}</p>}
         {isLoadingCalendarData && <p role="status" className="calendar-loading">Carregando compromissos...</p>}
-        {!isLoadingCalendarData && !calendarDataError && !routineDataError && records.length === 0 && visibleRoutineOccurrences.length === 0 && (
+        {view === 'month' && !isLoadingCalendarData && !calendarDataError && !routineDataError && records.length === 0 && visibleRoutineOccurrences.length === 0 && (
           <div className="calendar-no-events" role="status">
             <p>Ainda não há compromissos neste período. Use “Adicionar compromisso” para criar um.</p>
           </div>
@@ -315,7 +328,7 @@ export const CalendarPage = () => {
             year={year}
             month={month}
             selectedDate={selectedDate}
-            events={[...monthEvents, ...monthRoutineEvents]}
+            events={[...(layers.Compromissos ? monthEvents : []), ...(layers.Rotinas ? monthRoutineEvents : [])]}
             holidays={holidays}
             weekStartsOn={weekStartsOn}
             onSelectDate={selectDate}
@@ -335,33 +348,29 @@ export const CalendarPage = () => {
             weekStartsOn={weekStartsOn}
             onSelectDay={date => { selectDate(date); setView('day') }}
             onCreateEvent={openCreate}
-            onEdit={event => {
-              if (event.isRoutine) navigate(`/routine?date=${event.date.getFullYear()}-${String(event.date.getMonth() + 1).padStart(2, '0')}-${String(event.date.getDate()).padStart(2, '0')}`)
-              else openEdit(event)
-            }}
+            onEdit={openEdit}
           />
         )}
-        {view === 'day' && (
+        {view === 'week' && <div className="compact-agenda">
+          <WeekStrip date={selectedDate} weekStartsOn={weekStartsOn} counts={counts} onSelect={selectDate} />
+        </div>}
+        <div className={view === 'day' ? 'daily-agenda' : 'compact-agenda'}>
+          {holidays.filter(item => isSameLocalDay(item.date, selectedDate)).map(item =>
+            <p className="routine-holiday-alert" key={item.name}>{item.name}</p>)}
           <DayView
             date={selectedDate}
             events={viewEvents.filter(event => isSameLocalDay(event.date, selectedDate))}
-            onEdit={event => {
-              if (event.isRoutine) navigate(`/routine?date=${event.date.getFullYear()}-${String(event.date.getMonth() + 1).padStart(2, '0')}-${String(event.date.getDate()).padStart(2, '0')}`)
-              else openEdit(event)
-            }}
+            onEdit={openEdit}
             onDelete={handleDelete}
             onToggleComplete={handleToggleComplete}
             onCreateEvent={openCreate}
           />
-        )}
+        </div>
       </section>
 
+      {available && <DayPlan date={selectedDate} />}
       {isCreating && (
-        <div
-          className="event-modal-backdrop"
-          onMouseDown={event => { if (event.target === event.currentTarget) setIsCreating(false) }}
-        >
-          <section className="event-modal" role="dialog" aria-modal="true" aria-labelledby="event-modal-title">
+        <Dialog titleId="event-modal-title" onClose={() => setIsCreating(false)}>
             <EventForm
               key={editingEventId ?? `new-${draftDate.toISOString()}`}
               initialData={initialData}
@@ -369,8 +378,7 @@ export const CalendarPage = () => {
               onSubmit={handleSave}
               onClose={() => { setIsCreating(false); setEditingEventId(null) }}
             />
-          </section>
-        </div>
+        </Dialog>
       )}
     </section>
   )
