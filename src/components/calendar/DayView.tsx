@@ -34,15 +34,12 @@ export const DayView = ({
   onToggleComplete,
   onCreateEvent,
 }: DayViewProps) => {
-  const sortedEvents = [...events].sort((a, b) => a.start.localeCompare(b.start))
+  const sortedEvents = [...events].sort((a, b) => a.date.getTime() - b.date.getTime())
 
   return (
     <section className="day-calendar" aria-label="Visualização diária">
       <header className="calendar-view-heading">
-        <h2>{format(date, 'EEEE, d MMMM yyyy', { locale: ptBR })}</h2>
-        <button type="button" className="btn btn-primary" onClick={() => onCreateEvent(date)}>
-          Adicionar compromisso
-        </button>
+        <h2>{format(date, "EEEE, d 'de' MMMM 'de' yyyy", { locale: ptBR })}</h2>
       </header>
 
       {sortedEvents.length === 0 ? (
@@ -59,7 +56,7 @@ export const DayView = ({
               <span className="day-event-color" style={{ backgroundColor: event.color || 'var(--color-primary)' }} />
               <div className="day-event-time">{event.allDay ? 'Dia inteiro' : `${event.start}${event.end ? ` – ${event.end}` : ''}`}</div>
               <div className="day-event-content">
-                <h3>{event.title}</h3>
+                <h3>{event.title}{event.status === 'completed' && ' · Concluído'}{event.status === 'possible' && ' · Possível'}</h3>
                 {event.category && <p>{event.category}{event.isRoutine && event.scheduleType ? ` · ${event.scheduleType === 'fixed' ? 'Rotina fixa' : event.scheduleType === 'flexible' ? 'Rotina flexível' : 'Rotina opcional'}` : ''}</p>}
                 {event.location && <p className="day-event-location"><MapPin size={14} />{event.location}</p>}
               </div>

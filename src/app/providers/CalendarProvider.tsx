@@ -1,7 +1,8 @@
+import { useMatch } from 'react-router-dom'
 import { createContext, useCallback, useContext, useEffect, useState } from 'react'
+import type { User } from '@supabase/supabase-js'
 import { useAuth } from '@/app/providers/AuthProvider'
-import { db } from '@/lib/api'
-import type { User } from '@/lib/api'
+import { supabase } from '@/lib/supabase'
 import type { RoutineException, RoutineRule } from '@/lib/routines'
 import { errorMessage, routineSchemaErrorMessage } from '@/lib/errors'
 import { initializeHolidaysForUser } from '@/services/routineService'
@@ -65,9 +66,9 @@ export const useCalendar = () => {
 
 export const CalendarProvider = ({ children }: { children: React.ReactNode }) => {
   const { user } = useAuth()
-  const [month, setMonth] = useState(11)
-  const [year, setYear] = useState(2026)
-  const [selectedDay, setSelectedDay] = useState(1)
+  const [month, setMonth] = useState(() => new Date().getMonth() + 1)
+  const [year, setYear] = useState(() => new Date().getFullYear())
+  const [selectedDay, setSelectedDay] = useState(() => new Date().getDate())
   const [view, setView] = useState<CalendarView>('month')
   const [timeFormat, setTimeFormat] = useState<TimeFormat>('24h')
   const [weekStartsOn, setWeekStartsOn] = useState<0 | 1>(1)
@@ -94,7 +95,7 @@ export const CalendarProvider = ({ children }: { children: React.ReactNode }) =>
     let active = true
     setPeriodReadyForUser(null)
     void (async () => {
-      const { data, error } = await db
+      const { data, error } = await supabase
         .from('profiles')
         .select('preferences')
         .eq('id', user.id)
@@ -137,14 +138,14 @@ export const CalendarProvider = ({ children }: { children: React.ReactNode }) =>
     if (!user || periodReadyForUser !== user.id) return
     const timeout = window.setTimeout(() => {
       void (async () => {
-        const { data: profile, error: readError } = await db
+        const { data: profile, error: readError } = await supabase
           .from('profiles')
           .select('preferences')
           .eq('id', user.id)
           .maybeSingle()
         if (readError) throw readError
         const preferences = (profile?.preferences ?? {}) as Record<string, unknown>
-        const { error } = await db.from('profiles').upsert({
+        const { error } = await supabase.from('profiles').upsert({
           id: user.id,
           preferences: {
             ...preferences,
@@ -160,15 +161,19 @@ export const CalendarProvider = ({ children }: { children: React.ReactNode }) =>
     return () => window.clearTimeout(timeout)
   }, [month, periodReadyForUser, selectedDay, user, year])
 
-  const loadEvents = useCallback(async () => {
+  const overview = useMatch('/overview')
+  const notifications = useMatch('/notifications')
+  const queryYear = overview || notifications ? new Date().getFullYear() : year
+  const queryMonth = overview || notifications ? new Date().getMonth() + 1 : month
+  const loadEvents = useCallback(async (signal?: AbortSignal) => {
     if (!user) {
       setEvents([])
       return
     }
 
-    const periodStart = new Date(year, month - 1, -6)
-    const periodEnd = new Date(year, month, 15)
-    const { data, error } = await db
+    const periodStart = new Date(queryYear, queryMonth - 1, -6)
+    const periodEnd = new Date(queryYear, queryMonth, 15)
+    const { data, error } = await supabase
       .from('events')
       .select('*')
       .eq('user_id', user.id)
@@ -177,10 +182,11 @@ export const CalendarProvider = ({ children }: { children: React.ReactNode }) =>
       .order('start_at')
 
     if (error) throw error
+    if (signal?.aborted) return
     setEvents(data ?? [])
-  }, [month, user, year])
+  }, [queryMonth, user, queryYear])
 
-  const loadHolidays = useCallback(async () => {
+  const loadHolidays = useCallback(async (signal?: AbortSignal) => {
     if (!user) {
       setHolidays([])
       return
@@ -190,7 +196,7 @@ export const CalendarProvider = ({ children }: { children: React.ReactNode }) =>
 
     const yearStart = `${year}-01-01`
     const nextYearStart = `${year + 1}-01-01`
-    const { data, error } = await db
+    const { data, error } = await supabase
       .from('holiday_dates')
       .select('*')
       .gte('date', yearStart)
@@ -199,35 +205,37 @@ export const CalendarProvider = ({ children }: { children: React.ReactNode }) =>
       .order('date')
 
     if (error) throw error
+    if (signal?.aborted) return
     setHolidays(data ?? [])
   }, [user, year])
 
-  const loadRoutineRules = useCallback(async () => {
+  const loadRoutineRules = useCallback(async (signal?: AbortSignal) => {
     if (!user) {
       setRoutineRules([])
       setRoutineExceptions([])
       return
     }
 
-    const periodStart = new Date(year, month - 1, -6)
-    const periodEnd = new Date(year, month, 15)
+    const periodStart = new Date(queryYear, queryMonth - 1, -6)
+    const periodEnd = new Date(queryYear, queryMonth, 15)
     const periodStartDate = `${periodStart.getFullYear()}-${String(periodStart.getMonth() + 1).padStart(2, '0')}-${String(periodStart.getDate()).padStart(2, '0')}`
     const periodEndDate = `${periodEnd.getFullYear()}-${String(periodEnd.getMonth() + 1).padStart(2, '0')}-${String(periodEnd.getDate()).padStart(2, '0')}`
 
     const [rulesResult, exceptionsResult] = await Promise.all([
-      db.from('routine_rules').select('*').eq('user_id', user.id).order('title'),
-      db
+      supabase.from('routine_rules').select('*').eq('user_id', user.id).order('title'),
+      supabase
         .from('routine_exceptions')
         .select('*')
         .eq('user_id', user.id)
         .gte('occurrence_date', periodStartDate)
         .lte('occurrence_date', periodEndDate),
     ])
+    if (signal?.aborted) return
     if (rulesResult.error) throw rulesResult.error
     if (exceptionsResult.error) throw exceptionsResult.error
     setRoutineRules(rulesResult.data ?? [])
     setRoutineExceptions(exceptionsResult.data ?? [])
-  }, [month, user, year])
+  }, [queryMonth, user, queryYear])
 
   useEffect(() => {
     if (!user) {
@@ -241,11 +249,13 @@ export const CalendarProvider = ({ children }: { children: React.ReactNode }) =>
       return
     }
 
+    if (periodReadyForUser !== user.id) return
     let active = true
+    const controller = new AbortController()
     setIsLoadingCalendarData(true)
     setCalendarDataError('')
     setRoutineDataError('')
-    void Promise.allSettled([loadEvents(), loadHolidays(), loadRoutineRules()])
+    void Promise.allSettled([loadEvents(controller.signal), loadHolidays(controller.signal), loadRoutineRules(controller.signal)])
       .then(results => {
         if (!active) return
         const calendarFailure = results.slice(0, 2).find(result => result.status === 'rejected')
@@ -264,13 +274,16 @@ export const CalendarProvider = ({ children }: { children: React.ReactNode }) =>
       .finally(() => {
         if (active) setIsLoadingCalendarData(false)
       })
-    return () => { active = false }
-  }, [user, loadEvents, loadHolidays, loadRoutineRules])
+    return () => {
+      active = false
+      controller.abort()
+    }
+  }, [periodReadyForUser, user, loadEvents, loadHolidays, loadRoutineRules])
 
   const saveEvent = async (eventData: EventRecord) => {
     if (!user) throw new Error('É necessário entrar para salvar um compromisso.')
 
-    const { data, error } = await db
+    const { data, error } = await supabase
       .from('events')
       .insert({ ...eventData, id: crypto.randomUUID(), user_id: user.id })
       .select()
@@ -284,7 +297,7 @@ export const CalendarProvider = ({ children }: { children: React.ReactNode }) =>
   const updateEvent = async (eventId: string, eventData: EventRecord) => {
     if (!user) throw new Error('É necessário entrar para atualizar um compromisso.')
 
-    const { data, error } = await db
+    const { data, error } = await supabase
       .from('events')
       .update(eventData)
       .eq('id', eventId)
@@ -300,7 +313,7 @@ export const CalendarProvider = ({ children }: { children: React.ReactNode }) =>
   const deleteEvent = async (eventId: string) => {
     if (!user) throw new Error('É necessário entrar para excluir um compromisso.')
 
-    const { error } = await db
+    const { error } = await supabase
       .from('events')
       .delete()
       .eq('id', eventId)
@@ -317,7 +330,7 @@ export const CalendarProvider = ({ children }: { children: React.ReactNode }) =>
 
   const saveRoutineRule = async (rule: Partial<RoutineRule>) => {
     if (!user) throw new Error('É necessário entrar para salvar a rotina.')
-    const { data, error } = await db
+    const { data, error } = await supabase
       .from('routine_rules')
       .insert({ ...rule, user_id: user.id })
       .select()
@@ -329,7 +342,7 @@ export const CalendarProvider = ({ children }: { children: React.ReactNode }) =>
 
   const updateRoutineRule = async (ruleId: string, updates: Partial<RoutineRule>) => {
     if (!user) throw new Error('É necessário entrar para atualizar a rotina.')
-    const { data, error } = await db
+    const { data, error } = await supabase
       .from('routine_rules')
       .update({ ...updates, updated_at: new Date().toISOString() })
       .eq('id', ruleId)
@@ -342,7 +355,7 @@ export const CalendarProvider = ({ children }: { children: React.ReactNode }) =>
 
   const deleteRoutineRule = async (ruleId: string) => {
     if (!user) throw new Error('É necessário entrar para excluir uma regra de rotina.')
-    const { error } = await db.from('routine_rules').delete().eq('id', ruleId).eq('user_id', user.id)
+    const { error } = await supabase.from('routine_rules').delete().eq('id', ruleId).eq('user_id', user.id)
     if (error) throw error
     setRoutineRules(previous => previous.filter(rule => rule.id !== ruleId))
     setRoutineExceptions(previous => previous.filter(exception => exception.routine_rule_id !== ruleId))
@@ -351,7 +364,7 @@ export const CalendarProvider = ({ children }: { children: React.ReactNode }) =>
   const saveRoutineException = async (exception: Omit<RoutineException, 'user_id'>) => {
     if (!user) throw new Error('É necessário entrar para alterar uma ocorrência.')
     const values = { ...exception, user_id: user.id, updated_at: new Date().toISOString() }
-    const { data, error } = await db
+    const { data, error } = await supabase
       .from('routine_exceptions')
       .upsert(values, { onConflict: 'routine_rule_id,occurrence_date' })
       .select()
@@ -365,7 +378,7 @@ export const CalendarProvider = ({ children }: { children: React.ReactNode }) =>
 
   const deleteRoutineException = async (ruleId: string, date: string) => {
     if (!user) throw new Error('É necessário entrar para restaurar a ocorrência.')
-    const { error } = await db
+    const { error } = await supabase
       .from('routine_exceptions')
       .delete()
       .eq('routine_rule_id', ruleId)
@@ -379,7 +392,7 @@ export const CalendarProvider = ({ children }: { children: React.ReactNode }) =>
 
   const copyRoutineWeekday = async (sourceWeekday: number, targetWeekday: number) => {
     if (!user) throw new Error('É necessário entrar para copiar a rotina.')
-    const { error } = await db.rpc('copy_routine_weekday', {
+    const { error } = await supabase.rpc('copy_routine_weekday', {
       source_weekday: sourceWeekday,
       target_weekday: targetWeekday,
     })
@@ -389,7 +402,7 @@ export const CalendarProvider = ({ children }: { children: React.ReactNode }) =>
 
   const confirmRoutineOccurrence = async (ruleId: string, date: string) => {
     if (!user) throw new Error('É necessário entrar para confirmar uma ocorrência.')
-    const { error } = await db.rpc('confirm_routine_occurrence', {
+    const { error } = await supabase.rpc('confirm_routine_occurrence', {
       target_rule_id: ruleId,
       confirmed_date: date,
     })
@@ -439,7 +452,9 @@ export const CalendarProvider = ({ children }: { children: React.ReactNode }) =>
         toggleEventStatus,
       }}
     >
-      {children}
+      {user && periodReadyForUser !== user.id
+        ? <div role="status" className="calendar-loading">Carregando calendário…</div>
+        : children}
     </CalendarContext.Provider>
   )
 }

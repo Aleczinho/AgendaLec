@@ -1,6 +1,10 @@
 node_modules/
 dist/
+.audit-dist/
 .env
 .env.*
 !.env.example
-*.log
+
+.vite/
+supabase/.temp/
+supabase/.branches/

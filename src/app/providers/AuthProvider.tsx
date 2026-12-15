@@ -1,7 +1,6 @@
 import { createContext, useContext, useEffect, useState } from 'react'
-import { authClient } from '@/lib/auth-client'
-import { db } from '@/lib/api'
-import type { User } from '@/lib/api'
+import type { User } from '@supabase/supabase-js'
+import { assertSupabaseConfigured, supabase, supabaseConfigured } from '@/lib/supabase'
 
 interface AuthContextValue {
   isAuthenticated: boolean
@@ -12,44 +11,53 @@ interface AuthContextValue {
   login: (email: string, password: string) => Promise<void>
   logout: () => Promise<void>
   signUp: (email: string, password: string) => Promise<boolean>
+  resetPassword: (email: string) => Promise<void>
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined)
 
 export const useAuth = () => {
   const context = useContext(AuthContext)
-  if (!context) throw new Error('useAuth must be used within an AuthProvider')
+  if (!context) {
+    throw new Error('useAuth must be used within an AuthProvider')
+  }
   return context
 }
 
-const throwAuthError = (error: unknown): never => {
-  const details = error && typeof error === 'object' ? error as {
-    message?: unknown
-    status?: unknown
-    code?: unknown
-  } : {}
-  const failure = new Error(typeof details.message === 'string' ? details.message : 'Não foi possível concluir a autenticação.')
-  Object.assign(failure, {
-    status: typeof details.status === 'number' ? details.status : undefined,
-    code: typeof details.code === 'string' ? details.code : undefined,
-  })
-  throw failure
-}
-
 export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
-  const sessionState = authClient.useSession()
-  const authUser = sessionState.data?.user
-  const user: User | null = authUser
-    ? { id: authUser.id, email: authUser.email, name: authUser.name }
-    : null
-
+  const [user, setUser] = useState<User | null>(null)
   const [displayName, setDisplayName] = useState<string | null>(null)
-  const [actionLoading, setActionLoading] = useState(false)
-  const loading = sessionState.isPending || actionLoading
+  const [loading, setLoading] = useState(true)
 
-  // Remove o token legado em texto acessível ao JavaScript; as sessões agora são cookies HTTP-only.
   useEffect(() => {
-    try { localStorage.removeItem('agendalec_session') } catch { /* armazenamento indisponível */ }
+    if (!supabaseConfigured) {
+      setLoading(false)
+      return
+    }
+
+    let active = true
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!active) return
+      setUser(session?.user ?? null)
+      setLoading(false)
+    })
+
+    supabase.auth.getSession()
+      .then(({ data, error }) => {
+        if (error) throw error
+        if (active) setUser(data.session?.user ?? null)
+      })
+      .catch(error => {
+        console.error('Unable to restore the authentication session:', error)
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+
+    return () => {
+      active = false
+      subscription.unsubscribe()
+    }
   }, [])
 
   useEffect(() => {
@@ -61,65 +69,76 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     let active = true
     const loadProfile = async () => {
       try {
-        const { data, error } = await db
+        const { data, error } = await supabase
           .from('profiles')
           .select('display_name')
           .eq('id', user.id)
           .maybeSingle()
-        if (error) throw new Error(error.message)
-        if (active) setDisplayName(data?.display_name ?? user.name ?? user.email.split('@')[0])
+        if (error) throw error
+        if (active) {
+          setDisplayName(data?.display_name ?? user.email?.split('@')[0] ?? null)
+        }
       } catch (error) {
         console.error('Unable to load the user profile:', error)
-        if (active) setDisplayName(user.name ?? user.email.split('@')[0])
+        if (active) setDisplayName(user.email?.split('@')[0] ?? null)
       }
     }
 
     void loadProfile()
-    return () => { active = false }
-  }, [user?.id, user?.email, user?.name])
+
+    return () => {
+      active = false
+    }
+  }, [user])
 
   const login = async (email: string, password: string) => {
-    setActionLoading(true)
-    try {
-      const result = await authClient.signIn.email({ email: email.trim().toLowerCase(), password })
-      if (result.error) throwAuthError(result.error)
-    } finally {
-      setActionLoading(false)
-    }
+    assertSupabaseConfigured()
+    const { error } = await supabase.auth.signInWithPassword({ email, password })
+    if (error) throw error
   }
 
   const logout = async () => {
-    const result = await authClient.signOut()
-    if (result.error) throwAuthError(result.error)
-  }
-
-  const signUp = async (email: string, password: string) => {
-    setActionLoading(true)
+    assertSupabaseConfigured()
+    setLoading(true)
     try {
-      const normalizedEmail = email.trim().toLowerCase()
-      const result = await authClient.signUp.email({
-        email: normalizedEmail,
-        password,
-        name: normalizedEmail.split('@')[0],
-      })
-      if (result.error) throwAuthError(result.error)
-      return true
+      const { error } = await supabase.auth.signOut()
+      if (error) throw error
+      setUser(null)
     } finally {
-      setActionLoading(false)
+      setLoading(false)
     }
   }
 
+  const signUp = async (email: string, password: string) => {
+    assertSupabaseConfigured()
+    const { data, error } = await supabase.auth.signUp({ email, password })
+    if (error) throw error
+    if (data.session) setUser(data.session.user)
+    return data.session !== null
+  }
+
+  const resetPassword = async (email: string) => {
+    assertSupabaseConfigured()
+    const { error } = await supabase.auth.resetPasswordForEmail(email, {
+      redirectTo: `${window.location.origin}/login`,
+    })
+    if (error) throw error
+  }
+
   return (
-    <AuthContext.Provider value={{
-      isAuthenticated: user !== null,
-      user,
-      displayName,
-      email: user?.email ?? null,
-      loading,
-      login,
-      logout,
-      signUp,
-    }}>
+    <AuthContext.Provider
+      value={{
+        isAuthenticated: user !== null,
+        user,
+        displayName,
+        email: user?.email ?? null,
+        loading,
+        login,
+        logout,
+        signUp,
+        resetPassword,
+      }}
+    >
       {children}
     </AuthContext.Provider>
   )

@@ -1,3 +1,6 @@
+import { startOfWeek } from 'date-fns'
+import { WeekStrip } from '@/components/calendar/WeekStrip'
+import { Dialog } from '@/components/ui/Dialog'
 import { useEffect, useMemo, useState } from 'react'
 import { ChevronLeft, ChevronRight, Clock3, Copy, Pencil, Pause, Play, Plus, RotateCcw, Trash2 } from 'lucide-react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
@@ -25,12 +28,6 @@ const weekdays = [
 const timeValue = (value: string | null | undefined) => value?.slice(0, 5) ?? ''
 const messageForError = (error: unknown) =>
   error instanceof Error ? error.message : 'Não foi possível concluir a operação.'
-const localDate = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate())
-const startOfMondayWeek = (date: Date) => {
-  const start = localDate(date)
-  start.setDate(start.getDate() - (start.getDay() + 6) % 7)
-  return start
-}
 const plusDays = (date: Date, count: number) => {
   const next = new Date(date)
   next.setDate(next.getDate() + count)
@@ -93,6 +90,7 @@ const RoutinePage = () => {
     routineRules,
     routineExceptions,
     timeFormat,
+    weekStartsOn,
     isLoadingCalendarData,
     calendarDataError,
     routineDataError,
@@ -106,7 +104,7 @@ const RoutinePage = () => {
     loadRoutineRules,
     loadHolidays,
   } = useCalendar()
-  const [searchParams] = useSearchParams()
+  const [searchParams, setSearchParams] = useSearchParams()
   const [showRuleForm, setShowRuleForm] = useState(false)
   const [editingRule, setEditingRule] = useState<RoutineRule | null>(null)
   const [editingOccurrence, setEditingOccurrence] = useState<RoutineOccurrence | null>(null)
@@ -134,7 +132,7 @@ const RoutinePage = () => {
     () => generateRoutineOccurrences(routineRules, routineExceptions, monthStart, monthEnd),
     [monthEnd.getTime(), monthStart.getTime(), routineExceptions, routineRules],
   )
-  const weekStart = startOfMondayWeek(selectedDate)
+  const weekStart = startOfWeek(selectedDate, { weekStartsOn })
   const weekEnd = plusDays(weekStart, 6)
   const weekDays = Array.from({ length: 7 }, (_, index) => plusDays(weekStart, index))
   const weeklyOccurrences = useMemo(
@@ -148,6 +146,14 @@ const RoutinePage = () => {
       && eventDate.getMonth() === month - 1
       && eventDate.getDate() === selectedDay
   })
+  const counts = new Map<string, number>()
+  for (const key of [...weeklyOccurrences.map(item => item.date), ...events.map(event => dateToLocalISO(new Date(event.start_at)))]) {
+    counts.set(key, (counts.get(key) ?? 0) + 1)
+  }
+  const timeline = [
+    ...dayOccurrences.map(item => ({ item, order: item.startTime ?? item.startEarliest ?? '99:99' })),
+    ...dayEvents.map(event => ({ event, order: event.all_day ? '' : formatClock(event.start_at) })),
+  ].sort((a, b) => a.order.localeCompare(b.order))
   const dayHolidays = holidays.filter(holiday => holiday.date === dateToLocalISO(selectedDate))
   const dayConflicts = findRoutineConflicts(dayOccurrences)
   const nextOccurrence = occurrences.find(occurrence =>
@@ -176,12 +182,20 @@ const RoutinePage = () => {
   const changeWeek = (amount: number) => selectDate(plusDays(selectedDate, amount * 7))
 
   const beginNewRule = () => {
+    setPageError('')
     setEditingRule(null)
     setDraft(blankDraft(dateToLocalISO(selectedDate)))
     setShowRuleForm(true)
   }
 
+  useEffect(() => {
+    if (searchParams.get('new') !== 'rule') return
+    beginNewRule()
+    setSearchParams({}, { replace: true })
+  }, [searchParams, setSearchParams])
+
   const beginEditRule = (rule: RoutineRule) => {
+    setPageError('')
     setEditingRule(rule)
     setDraft(toDraft(rule))
     setShowRuleForm(true)
@@ -202,12 +216,12 @@ const RoutinePage = () => {
       weekdays: draft.weekdays,
       start_time: draft.start_time || null,
       end_time: draft.end_time || null,
-      start_time_earliest: null,
-      start_time_latest: null,
-      end_time_earliest: null,
-      end_time_latest: null,
+      start_time_earliest: editingRule?.start_time_earliest ?? null,
+      start_time_latest: editingRule?.start_time_latest ?? null,
+      end_time_earliest: editingRule?.end_time_earliest ?? null,
+      end_time_latest: editingRule?.end_time_latest ?? null,
       schedule_type: draft.schedule_type,
-      is_approximate: false,
+      is_approximate: editingRule?.is_approximate ?? false,
       recurrence_interval_weeks: draft.recurrence_interval_weeks,
       recurrence_anchor_date: recurrenceAnchor || null,
       first_confirmed_on: editingRule?.first_confirmed_on
@@ -216,9 +230,9 @@ const RoutinePage = () => {
           : draft.recurrence_interval_weeks > 1 ? recurrenceAnchor : null),
       confirmation_required: editingRule?.confirmation_required ?? false,
       valid_from: draft.valid_from,
-      valid_until: null,
-      timezone: 'America/Fortaleza',
-      is_active: true,
+      valid_until: editingRule?.valid_until ?? null,
+      timezone: editingRule?.timezone ?? 'America/Fortaleza',
+      is_active: editingRule?.is_active ?? true,
     }
 
     try {
@@ -249,7 +263,7 @@ const RoutinePage = () => {
         : 'Rotina de novembro de 2026 e feriados adicionados à sua conta.')
     } catch (error) {
       console.error('Unable to initialize the personal routine:', error)
-      setPageError(`Não foi possível iniciar a rotina. Verifique se as migrations do banco foram aplicadas (a API faz isso ao iniciar). ${messageForError(error)}`)
+      setPageError(`Não foi possível iniciar a rotina. Verifique se a migration do Supabase foi aplicada. ${messageForError(error)}`)
     } finally {
       setIsSeeding(false)
     }
@@ -386,9 +400,7 @@ const RoutinePage = () => {
     <section className="routine-page">
       <header className="page-heading routine-heading">
         <div>
-          <p className="eyebrow">Uma semana que funciona para você</p>
           <h1>Minha rotina</h1>
-          <p className="page-subtitle">Cadastre aqui os afazeres e atividades que se repetem. Compromissos pontuais ficam no Calendário.</p>
         </div>
         <div className="routine-header-actions">
           <button
@@ -396,10 +408,10 @@ const RoutinePage = () => {
             className="btn btn-secondary"
             onClick={() => navigate(`/calendar?new=event&date=${dateToLocalISO(selectedDate)}`)}
           >
-            <Plus size={16} /> Adicionar compromisso
+            <Plus size={16} /> Compromisso pontual
           </button>
           <button type="button" className="btn btn-primary" onClick={beginNewRule}>
-            <Plus size={16} /> Novo afazer recorrente
+            <Plus size={16} /> Nova atividade
           </button>
         </div>
       </header>
@@ -424,37 +436,10 @@ const RoutinePage = () => {
       {notice && <p role="status" className="routine-notice">{notice}</p>}
       {isLoadingCalendarData && <p role="status" className="calendar-loading">Carregando rotina...</p>}
 
-      {rulesNeedSetup && (
-        <section className="routine-setup-card">
-          <div>
-            <p className="eyebrow">Configuração inicial</p>
-            <h2>Novembro de 2026, sem compromissos inventados</h2>
-            <p>Adiciona regras habituais editáveis e feriados nacionais somente depois da sua confirmação. O Aprisco fica pendente e os horários variáveis permanecem aproximados.</p>
-          </div>
-          <button type="button" className="btn btn-primary" onClick={() => void handleSeed()} disabled={isSeeding || !user}>
-            {isSeeding ? 'Preparando...' : 'Configurar novembro de 2026'}
-          </button>
-        </section>
-      )}
-
-      <section className="routine-stats" aria-label="Resumo da rotina">
-        <article className="routine-stat"><span>Regras habituais</span><strong>{routineRules.length}</strong></article>
-        <article className="routine-stat"><span>Ocorrências previstas</span><strong>{occurrences.filter(item => item.status !== 'cancelled' && item.status !== 'skipped').length}</strong></article>
-        <article className="routine-stat"><span>Atividades fixas</span><strong>{fixedCount}</strong></article>
-        <article className="routine-stat"><span>Atividades flexíveis</span><strong>{flexibleCount}</strong></article>
-        <article className="routine-stat routine-next-stat">
-          <span>Próximo compromisso</span>
-          <strong>{nextOccurrence ? nextOccurrence.title : 'Sem dados'}</strong>
-          {nextOccurrence && <small>{routineTimeLabel(nextOccurrence, timeFormat)} · {formatDate(new Date(`${nextOccurrence.date}T00:00:00`), { day: 'numeric', month: 'short' })}</small>}
-        </article>
-        <article className="routine-stat"><span>Dias com eventos especiais</span><strong>{confirmedSpecialDays}</strong></article>
-      </section>
-
       <section className="routine-week-panel">
-        <header className="routine-section-header">
-          <div><h2>Visão semanal</h2><p>Segunda a domingo · escolha um dia para ver os detalhes.</p></div>
-          <button type="button" className="btn btn-secondary" onClick={() => document.getElementById('routine-day-details')?.scrollIntoView({ behavior: 'smooth' })}>Ver dia selecionado</button>
-        </header>
+        <WeekStrip date={selectedDate} weekStartsOn={weekStartsOn} counts={counts} onSelect={selectDate} />
+        <details>
+          <summary>Semana detalhada</summary>
         <div className="routine-week-grid">
           {weekDays.map(date => {
             const isoDate = dateToLocalISO(date)
@@ -482,6 +467,7 @@ const RoutinePage = () => {
             )
           })}
         </div>
+        </details>
       </section>
 
       <div className="routine-detail-layout" id="routine-day-details">
@@ -505,13 +491,37 @@ const RoutinePage = () => {
               </div>
             </div>
           ))}
-          {dayOccurrences.length === 0 && dayEvents.length === 0 && dayHolidays.length === 0 && (
-            <div className="routine-empty">Nenhuma ocorrência prevista. O período permanece livre; você pode adicionar algo específico se quiser.</div>
+          {!isLoadingCalendarData && !calendarDataError && !routineDataError && dayOccurrences.length === 0 && dayEvents.length === 0 && dayHolidays.length === 0 && (
+            <div className="routine-empty">Dia livre. Use “Nova atividade” para criar uma rotina.</div>
           )}
-          {dayOccurrences.length > 0 && (
+          {timeline.length > 0 && (
             <div className="routine-timeline">
-              <h3>Rotina habitual</h3>
-              {dayOccurrences.filter(item => item.status !== 'possible').map(item => (
+              {timeline.map(entry => {
+                if ('event' in entry) {
+                  const { event } = entry
+                  return (
+                <article className={`routine-timeline-item certainty-${event.certainty ?? 'confirmed'}`} key={event.id}>
+                  <div className="routine-timeline-time">
+                    {event.all_day ? 'Dia inteiro' : formatClock(event.start_at, timeFormat)}
+                  </div>
+                  <div className="routine-timeline-content">
+                    <div className="routine-item-title"><strong>{event.title}</strong><span className="routine-type-tag type-specific">{event.certainty === 'possible' ? 'Possível' : event.certainty === 'planned' ? 'Previsto' : 'Confirmado'}</span></div>
+                    <p>Pontual · {event.category ?? 'Compromisso'}{event.description ? ` · ${event.description}` : ''}</p>
+                  </div>
+                </article>
+                  )
+                }
+                const { item } = entry
+                return item.status === 'possible' ? (
+                <article className="routine-possibility" key={item.id}>
+                  <div><strong>{item.title} · A confirmar</strong><p>Confirme a data ou mantenha a noite livre. Essa possibilidade não bloqueia a agenda.</p></div>
+                  <div className="routine-occurrence-actions">
+                    <button type="button" onClick={() => void confirmAprisco(item)}>Confirmar</button>
+                    <button type="button" onClick={() => void markApriscoNotHappening(item)}>Não haverá</button>
+                    {item.exception && <button type="button" onClick={() => void restoreOccurrence(item)}>Deixar pendente</button>}
+                  </div>
+                </article>
+                ) : (
                 <article className={`routine-timeline-item status-${item.status}`} key={item.id}>
                   <div className="routine-timeline-time"><Clock3 size={14} />{routineTimeLabel(item, timeFormat)}</div>
                   <div className="routine-timeline-content">
@@ -526,46 +536,24 @@ const RoutinePage = () => {
                     {item.status === 'cancelled' && <small>Cancelada somente nesta data</small>}
                     {item.status === 'skipped' && <small>Não haverá nesta data</small>}
                     {item.status === 'modified' && <small>Horário alterado somente nesta data</small>}
-                    <div className="routine-occurrence-actions">
-                      <button type="button" onClick={() => setEditingOccurrence(item)}><Pencil size={13} /> Ajustar hoje</button>
-                      {item.status !== 'cancelled' && <button type="button" onClick={() => void saveException(item, 'cancelled')}><Pause size={13} /> Cancelar hoje</button>}
-                      {item.exception && <button type="button" onClick={() => void restoreOccurrence(item)}><RotateCcw size={13} /> Restaurar habitual</button>}
-                    </div>
+                    <details>
+                      <summary>Opções desta atividade</summary>
+                      <div className="routine-occurrence-actions">
+                        <button type="button" onClick={() => setEditingOccurrence(item)}><Pencil size={13} /> Ajustar horário</button>
+                        {item.status !== 'cancelled' && <button type="button" onClick={() => void saveException(item, 'cancelled')}><Pause size={13} /> Cancelar nesta data</button>}
+                        {item.exception && <button type="button" onClick={() => void restoreOccurrence(item)}><RotateCcw size={13} /> Restaurar habitual</button>}
+                      </div>
+                    </details>
                   </div>
                 </article>
-              ))}
-              {dayOccurrences.filter(item => item.status === 'possible').map(item => (
-                <article className="routine-possibility" key={item.id}>
-                  <div><strong>Pode haver Aprisco hoje</strong><p>Confirme a data ou mantenha a noite livre. Essa possibilidade não bloqueia a agenda.</p></div>
-                  <div className="routine-occurrence-actions">
-                    <button type="button" onClick={() => void confirmAprisco(item)}>Confirmar Aprisco</button>
-                    <button type="button" onClick={() => void markApriscoNotHappening(item)}>Não haverá</button>
-                    {item.exception && <button type="button" onClick={() => void restoreOccurrence(item)}>Deixar pendente</button>}
-                  </div>
-                </article>
-              ))}
-            </div>
-          )}
-          {dayEvents.length > 0 && (
-            <div className="routine-timeline">
-              <h3>Compromissos específicos</h3>
-              {dayEvents.map(event => (
-                <article className={`routine-timeline-item certainty-${event.certainty ?? 'confirmed'}`} key={event.id}>
-                  <div className="routine-timeline-time">
-                    {event.all_day ? 'Dia inteiro' : formatClock(event.start_at, timeFormat)}
-                  </div>
-                  <div className="routine-timeline-content">
-                    <div className="routine-item-title"><strong>{event.title}</strong><span className="routine-type-tag type-specific">{event.certainty === 'possible' ? 'Possível' : event.certainty === 'planned' ? 'Previsto' : 'Confirmado'}</span></div>
-                    <p>{event.category ?? 'Evento específico'}{event.description ? ` · ${event.description}` : ''}</p>
-                  </div>
-                </article>
-              ))}
+                )
+              })}
             </div>
           )}
           {dayConflicts.map(({ first, second }) => (
             <div className="routine-conflict" key={`${first.id}:${second.id}`}>
               <strong>Possível conflito</strong>
-              <p>O horário previsto de {first.title} pode coincidir com {second.title}.</p>
+              <p>O horário previsto de {first.title} ({routineTimeLabel(first, timeFormat)}) pode coincidir com {second.title} ({routineTimeLabel(second, timeFormat)}).</p>
               <div>
                 <button type="button" onClick={() => beginEditRule(routineRules.find(rule => rule.id === first.ruleId)!)}>Ajustar {first.title}</button>
                 <button type="button" onClick={() => beginEditRule(routineRules.find(rule => rule.id === second.ruleId)!)}>Ajustar {second.title}</button>
@@ -578,24 +566,45 @@ const RoutinePage = () => {
           )}
         </section>
 
-        <aside className="routine-situations-panel">
-          <header className="routine-section-header"><div><h2>Situações da rotina</h2><p>Somente avisos justificados pelos seus dados.</p></div></header>
-          {dayConflicts.length === 0 && dayOccurrences.every(item => item.status !== 'possible') && dayHolidays.length === 0
-            ? <p className="routine-empty">Nenhuma situação requer atenção neste dia.</p>
-            : <div className="routine-situation-list">
-                {dayConflicts.map(({ first, second }) => <p className="routine-situation conflict" key={`${first.id}-${second.id}`}>Possível conflito: {first.title} pode coincidir com {second.title}.</p>)}
-                {dayOccurrences.filter(item => item.status === 'possible').map(item => <p className="routine-situation possible" key={item.id}>Aprisco possível — a data ainda aguarda confirmação.</p>)}
-                {dayHolidays.map(item => <p className="routine-situation holiday" key={item.id}>Feriado nacional: {item.name}. Confira os horários de escola e estágio.</p>)}
-              </div>}
-        </aside>
+
       </div>
+
+      <details className="routine-summary">
+        <summary>Resumo da rotina · {formatDate(monthStart, { month: 'long' })}</summary>
+      {rulesNeedSetup && (
+        <section className="routine-setup-card">
+          <div>
+            <p className="eyebrow">Configuração inicial</p>
+            <h2>Modelo de novembro de 2026</h2>
+            <p>Adiciona regras habituais editáveis e feriados nacionais somente depois da sua confirmação. O Aprisco fica pendente e os horários variáveis permanecem aproximados.</p>
+          </div>
+          <button type="button" className="btn btn-primary" onClick={() => void handleSeed()} disabled={isSeeding || !user}>
+            {isSeeding ? 'Preparando...' : 'Configurar novembro de 2026'}
+          </button>
+        </section>
+      )}
+
+      <section className="routine-stats" aria-label="Resumo da rotina">
+        <article className="routine-stat"><span>Regras habituais</span><strong>{routineRules.length}</strong></article>
+        <article className="routine-stat"><span>Ocorrências previstas</span><strong>{occurrences.filter(item => item.status !== 'cancelled' && item.status !== 'skipped').length}</strong></article>
+        <article className="routine-stat"><span>Atividades fixas</span><strong>{fixedCount}</strong></article>
+        <article className="routine-stat"><span>Atividades flexíveis</span><strong>{flexibleCount}</strong></article>
+        <article className="routine-stat routine-next-stat">
+          <span>Próximo compromisso</span>
+          <strong>{nextOccurrence ? nextOccurrence.title : 'Sem dados'}</strong>
+          {nextOccurrence && <small>{routineTimeLabel(nextOccurrence, timeFormat)} · {formatDate(new Date(`${nextOccurrence.date}T00:00:00`), { day: 'numeric', month: 'short' })}</small>}
+        </article>
+        <article className="routine-stat"><span>Dias com eventos especiais</span><strong>{confirmedSpecialDays}</strong></article>
+      </section>
+
+      </details>
 
       <section className="routine-rules-panel" id="routine-rules">
         <header className="routine-section-header">
           <div><h2>Afazeres e atividades habituais</h2><p>Pausar ou editar uma atividade não apaga seus compromissos pontuais.</p></div>
         </header>
         {routineRules.length === 0
-          ? <p className="routine-empty">As regras aparecem aqui após você configurar a rotina inicial ou adicionar uma atividade.</p>
+          ? <p className="routine-empty">Adicione uma atividade ou veja o modelo disponível em “Resumo da rotina”.</p>
           : <div className="routine-rules-list">
               {routineRules.map(rule => (
                 <article className={`routine-rule-card${rule.is_active ? '' : ' is-paused'}`} key={rule.id}>
@@ -625,11 +634,11 @@ const RoutinePage = () => {
       </section>
 
       {showRuleForm && (
-        <div className="event-modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) setShowRuleForm(false) }}>
-          <section className="event-modal routine-modal" role="dialog" aria-modal="true" aria-labelledby="routine-form-title">
+        <Dialog titleId="routine-form-title" onClose={() => setShowRuleForm(false)}>
             <form className="routine-form" onSubmit={event => void handleSaveRule(event)}>
+              {pageError && <p role="alert" className="inline-error">{pageError}</p>}
               <h2 id="routine-form-title">{editingRule ? 'Editar regra habitual' : 'Adicionar atividade habitual'}</h2>
-              <p>Alterar uma regra aplica a mudança a todas as próximas ocorrências; para um único dia, use “Ajustar hoje”.</p>
+              <p>Alterar uma regra aplica a mudança a todas as próximas ocorrências; para um único dia, use “Ajustar horário”.</p>
               <label>Nome<input required value={draft.title} onChange={event => setDraft(value => ({ ...value, title: event.target.value }))} /></label>
               <label>Descrição<textarea value={draft.description} onChange={event => setDraft(value => ({ ...value, description: event.target.value }))} /></label>
               <div className="routine-form-grid">
@@ -657,8 +666,7 @@ const RoutinePage = () => {
                 <button type="submit" className="btn btn-primary">Salvar regra</button>
               </div>
             </form>
-          </section>
-        </div>
+        </Dialog>
       )}
 
       {editingOccurrence && (
@@ -690,8 +698,7 @@ const OccurrenceDialog = ({
   const [end, setEnd] = useState(occurrence.endTime ?? occurrence.endEarliest ?? '')
 
   return (
-    <div className="event-modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) onClose() }}>
-      <section className="event-modal routine-modal" role="dialog" aria-modal="true" aria-labelledby="occurrence-title">
+    <Dialog titleId="occurrence-title" onClose={onClose}>
         <form className="routine-form" onSubmit={event => { event.preventDefault(); onSave('modified', { title, start, end }) }}>
           <h2 id="occurrence-title">Ajustar somente {occurrence.date}</h2>
           <p>A regra habitual não será alterada.</p>
@@ -706,8 +713,7 @@ const OccurrenceDialog = ({
             <button type="submit" className="btn btn-primary">Salvar ocorrência</button>
           </div>
         </form>
-      </section>
-    </div>
+    </Dialog>
   )
 }
 

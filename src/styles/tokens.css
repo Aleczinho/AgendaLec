@@ -1,30 +1,11 @@
 :root {
-  color-scheme: light;
-  --color-bg: #f5f7fb;
-  --color-surface: #ffffff;
-  --color-surface-subtle: #f8f9fc;
-  --color-primary: #6258d9;
-  --color-primary-dark: #4f46bd;
-  --color-primary-soft: #eeedff;
-  --color-accent: #38bdf8;
-  --color-green: #10b981;
-  --color-orange: #f59e0b;
-  --color-red: #ef4444;
-  --color-text-primary: #202338;
-  --color-text-secondary: #687087;
-  --color-text-muted: #9299ac;
-  --color-border: #e7e9f1;
-  --color-success: #158a65;
-  --color-warning: #b7791f;
-  --color-error: #c83d4b;
-  --color-sidebar: #ffffff;
   --radius-sm: 8px;
   --radius-md: 12px;
-  --radius-lg: 18px;
+  --radius-lg: 16px;
   --radius-full: 9999px;
-  --shadow-sm: 0 2px 8px rgba(27, 35, 67, 0.045);
-  --shadow-md: 0 12px 32px rgba(27, 35, 67, 0.12);
-  --shadow-lg: 0 24px 70px rgba(27, 35, 67, 0.2);
+  --shadow-sm: 0 2px 8px rgba(64, 42, 23, 0.045);
+  --shadow-md: 0 12px 32px rgba(64, 42, 23, 0.12);
+  --shadow-lg: 0 24px 70px rgba(64, 42, 23, 0.2);
   --font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-size-xs: 0.75rem;
   --font-size-sm: 0.875rem;
@@ -42,77 +23,61 @@
   --spacing-lg: 1.5rem;
   --spacing-xl: 2rem;
   --transition-fast: 150ms ease;
+  --motion: 240ms cubic-bezier(.22, 1, .36, 1);
 }
 
-.dark {
-  color-scheme: dark;
-  --color-bg: #141622;
-  --color-surface: #1d2030;
-  --color-surface-subtle: #242738;
-  --color-primary: #958eff;
-  --color-primary-dark: #aaa5ff;
-  --color-primary-soft: #302e50;
-  --color-accent: #67c8f2;
-  --color-green: #34d399;
-  --color-orange: #fbbf24;
-  --color-red: #f87171;
-  --color-text-primary: #f3f4fa;
-  --color-text-secondary: #b1b5c6;
-  --color-text-muted: #858a9e;
-  --color-border: #343749;
-  --color-success: #51d3a6;
-  --color-warning: #f2c56b;
-  --color-error: #ff8a95;
-  --color-sidebar: #191b29;
-  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.14);
-  --shadow-md: 0 12px 32px rgba(0, 0, 0, 0.22);
-  --shadow-lg: 0 24px 70px rgba(0, 0, 0, 0.42);
+.light { color-scheme: light; }
+.dark { color-scheme: dark; }
+
+:root, .theme-preview {
+  --color-bg: light-dark(#f5f1eb, #191613);
+  --color-surface: light-dark(#fffcf8, #24201c);
+  --color-elevated: light-dark(#fff, #302923);
+  --color-surface-subtle: light-dark(#ede5da, #2c2621);
+  --color-text-primary: light-dark(#302720, #f2e8dc);
+  --color-text-secondary: light-dark(#66584d, #cbbeb0);
+  --color-text-muted: light-dark(#695b50, #bdb0a3);
+  --color-border: light-dark(#ded3c6, #493f36);
+  --control-border: light-dark(#938477, #968371);
+  --color-success: light-dark(#246141, #91d6af);
+  --color-warning: light-dark(#814508, #f2c56b);
+  --color-error: light-dark(#9b3037, #ffa49d);
+  --color-green: var(--color-success);
+  --color-orange: var(--color-warning);
+  --color-red: var(--color-error);
+  --color-accent: var(--color-primary);
+  --color-sidebar: var(--color-surface);
+  --primary-foreground: light-dark(#fff, #191613);
+  --color-primary-soft: color-mix(in srgb, var(--color-primary) 11%, var(--color-surface));
+  --selected-background: var(--color-primary-soft);
+  --focus-ring: var(--color-primary-dark);
 }
 
-:root[data-palette="azul"] {
-  --color-primary: #2563eb;
-  --color-primary-dark: #1d4ed8;
-  --color-primary-soft: #dbeafe;
+:root, [data-palette="areia"] {
+  --color-primary: light-dark(#80593f, #c6a17f);
+  --color-primary-dark: light-dark(#69442e, #d6b595);
 }
-
-.dark[data-palette="azul"] {
-  --color-primary: #7aa7ff;
-  --color-primary-dark: #9bbcff;
-  --color-primary-soft: #1d3155;
+[data-palette="verde"] {
+  --color-primary: light-dark(#41654e, #a1c6a5);
+  --color-primary-dark: light-dark(#30523d, #b7daba);
 }
-
-:root[data-palette="verde"] {
-  --color-primary: #16835d;
-  --color-primary-dark: #126b4c;
-  --color-primary-soft: #d9f4e8;
+[data-palette="rosa"] {
+  --color-primary: light-dark(#914b60, #e8a6b7);
+  --color-primary-dark: light-dark(#793a50, #f6bbca);
 }
-
-.dark[data-palette="verde"] {
-  --color-primary: #55d5a3;
-  --color-primary-dark: #7ce2b9;
-  --color-primary-soft: #1b4035;
+[data-palette="azul"] {
+  --color-primary: light-dark(#435f80, #a2bee2);
+  --color-primary-dark: light-dark(#354965, #bdd5f0);
 }
-
-:root[data-palette="rosa"] {
-  --color-primary: #c02675;
-  --color-primary-dark: #a61f64;
-  --color-primary-soft: #fce7f3;
+[data-palette="violeta"] {
+  --color-primary: light-dark(#6b548d, #c4afe7);
+  --color-primary-dark: light-dark(#53406e, #dac6fa);
 }
-
-.dark[data-palette="rosa"] {
-  --color-primary: #f472b6;
-  --color-primary-dark: #f89acb;
-  --color-primary-soft: #4a2339;
+[data-palette="vinho"] {
+  --color-primary: light-dark(#813748, #e794a2);
+  --color-primary-dark: light-dark(#63283b, #f8acb9);
 }
-
-:root[data-palette="laranja"] {
-  --color-primary: #c45313;
-  --color-primary-dark: #a34110;
-  --color-primary-soft: #ffedd5;
-}
-
-.dark[data-palette="laranja"] {
-  --color-primary: #fb9a55;
-  --color-primary-dark: #ffb47c;
-  --color-primary-soft: #492e20;
+[data-palette="laranja"] {
+  --color-primary: light-dark(#934721, #efa477);
+  --color-primary-dark: light-dark(#7a391a, #ffc198);
 }

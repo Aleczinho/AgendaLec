@@ -2,10 +2,20 @@
 <html lang="pt-BR">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="description" content="AgendaLec - Sistema de gerenciamento de agendas pessoais" />
     <title>AgendaLec - Minha Agenda Pessoal</title>
-    <meta name="color-theme" content="light" />
+    <script>
+      const root = document.documentElement
+      try {
+        root.dataset.theme = localStorage.getItem('agendalec_theme') || 'automatico'
+        root.dataset.palette = localStorage.getItem('agendalec_palette') || 'areia'
+      } catch {}
+      const dark = root.dataset.theme === 'escuro' ||
+        (root.dataset.theme !== 'claro' && matchMedia('(prefers-color-scheme: dark)').matches)
+      root.classList.add(dark ? 'dark' : 'light')
+      root.style.backgroundColor = dark ? '#191613' : '#f5f1eb'
+    </script>
   </head>
   <body>
     <div id="root"></div>

@@ -43,10 +43,10 @@ export const MonthGrid = ({
   const days = [...weekdays.slice(weekStartsOn), ...weekdays.slice(0, weekStartsOn)]
 
   return (
-    <div className="month-calendar" role="grid" aria-label="Calendário mensal">
-      <div className="month-weekdays" role="row">
+    <div className="month-calendar" role="group" aria-label="Calendário mensal">
+      <div className="month-weekdays">
         {days.map((day, index) => (
-          <div className="month-weekday" role="columnheader" key={`${day}-${index}`}>
+          <div className="month-weekday" key={`${day}-${index}`}>
             {day}
           </div>
         ))}
@@ -54,6 +54,7 @@ export const MonthGrid = ({
       <div className="month-days">
         {dates.map(date => {
           const dateEvents = events.filter(event => isSameLocalDay(new Date(event.start_at), date))
+            .sort((a, b) => Date.parse(a.start_at) - Date.parse(b.start_at))
           const dateHolidays = holidays.filter(holiday => isSameLocalDay(holiday.date, date))
           const isCurrentMonth = date.getMonth() === month - 1
           const isToday = isSameLocalDay(today, date)
@@ -68,14 +69,15 @@ export const MonthGrid = ({
                 isToday && 'month-day-today',
                 isSelected && 'month-day-selected',
               ].filter(Boolean).join(' ')}
-              role="gridcell"
               aria-label={date.toLocaleDateString('pt-BR', { dateStyle: 'full' })}
               key={date.toISOString()}
             >
               <button
                 type="button"
                 className="month-day-number"
-                aria-label={`Selecionar ${date.toLocaleDateString('pt-BR', { dateStyle: 'full' })}`}
+                aria-label={`Selecionar ${date.toLocaleDateString('pt-BR', { dateStyle: 'full' })}, ${dateEvents.length} atividades`}
+                data-busy={dateEvents.length + dateHolidays.length > 0 || undefined}
+                aria-current={isToday ? 'date' : undefined}
                 aria-pressed={isSelected}
                 onClick={() => onSelectDate(date)}
               >
@@ -110,7 +112,7 @@ export const MonthGrid = ({
                     onClick={() => onShowDay(date)}
                     aria-label={`Ver mais ${dateEvents.length - visibleEvents.length} compromissos`}
                   >
-                    +{dateEvents.length - visibleEvents.length} mais
+                    +{dateEvents.length - visibleEvents.length} atividades
                   </button>
                 )}
               </div>

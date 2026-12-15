@@ -91,8 +91,8 @@ export const EventForm = ({
 
         <form onSubmit={onSubmitHandler}>
           <div className="form-field">
-            <label className="block text-sm font-medium text-secondary mb-1">Título</label>
-            <input
+            <label htmlFor="event-title" className="block text-sm font-medium text-secondary mb-1">Título</label>
+            <input id="event-title"
               {...register('title', { required: 'O título é obrigatório' })}
               className={cn('input', errors.title && 'border-red-500')}
               required
@@ -102,8 +102,8 @@ export const EventForm = ({
 
           <div className="event-form-grid">
             <div className="form-field">
-              <label className="block text-sm font-medium text-secondary mb-1">Data</label>
-              <input
+              <label htmlFor="event-date" className="block text-sm font-medium text-secondary mb-1">Data</label>
+              <input id="event-date"
                 {...dateField}
                 onChange={event => {
                   event.target.value = maskDateInput(event.target.value)
@@ -124,9 +124,9 @@ export const EventForm = ({
           </div>
 
           <div className="form-field">
-            <label className="block text-sm font-medium text-secondary mb-1">Horário (opcional)</label>
+            <label htmlFor="event-start" className="block text-sm font-medium text-secondary mb-1">Horário (opcional)</label>
             <div className="flex gap-2">
-              <input
+              <input id="event-start"
                 {...register('start_time')}
                 type="time"
                 className="input input-sm flex-1"
@@ -144,8 +144,8 @@ export const EventForm = ({
 
           <div className="event-form-grid">
             <div className="form-field">
-              <label className="block text-sm font-medium text-secondary mb-1">Categoria</label>
-              <select {...register('category')} className="select select-sm">
+              <label htmlFor="event-category" className="block text-sm font-medium text-secondary mb-1">Categoria</label>
+              <select id="event-category" {...register('category')} className="select select-sm">
                 <option value="rotina">Rotina</option>
                 <option value="escola">Escola</option>
                 <option value="estagio">Estágio</option>
@@ -164,8 +164,8 @@ export const EventForm = ({
               </select>
             </div>
             <div className="form-field">
-              <label className="block text-sm font-medium text-secondary mb-1">Confirmação</label>
-              <select {...register('certainty')} className="select select-sm">
+              <label htmlFor="event-certainty" className="block text-sm font-medium text-secondary mb-1">Confirmação</label>
+              <select id="event-certainty" {...register('certainty')} className="select select-sm">
                 <option value="confirmed">Confirmado</option>
                 <option value="planned">Previsto</option>
                 <option value="possible">Possibilidade</option>
@@ -177,8 +177,8 @@ export const EventForm = ({
             <summary>Mais detalhes (opcional)</summary>
             <div className="event-optional-fields-content">
               <div className="form-field">
-                <label className="block text-sm font-medium text-secondary mb-1">Descrição</label>
-                <textarea
+                <label htmlFor="event-description" className="block text-sm font-medium text-secondary mb-1">Descrição</label>
+                <textarea id="event-description"
                   {...register('description')}
                   className="input input-sm"
                   rows={2}
@@ -186,8 +186,8 @@ export const EventForm = ({
                 />
               </div>
               <div className="form-field">
-                <label className="block text-sm font-medium text-secondary mb-1">Local</label>
-                <input {...register('location')} className="input" placeholder="Local opcional..." />
+                <label htmlFor="event-location" className="block text-sm font-medium text-secondary mb-1">Local</label>
+                <input id="event-location" {...register('location')} className="input" placeholder="Local opcional..." />
               </div>
             </div>
           </details>
