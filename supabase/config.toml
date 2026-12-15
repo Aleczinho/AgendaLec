@@ -1,0 +1,39 @@
+project_id = "agendalec-local"
+
+[api]
+port = 55421
+schemas = ["public"]
+
+[db]
+port = 55422
+major_version = 17
+shadow_port = 55420
+
+[db.seed]
+enabled = false
+
+[auth]
+site_url = "http://127.0.0.1:5173"
+additional_redirect_urls = ["http://localhost:5173"]
+enable_signup = true
+
+[auth.email]
+enable_confirmations = false
+
+[studio]
+enabled = false
+
+[analytics]
+enabled = false
+
+[storage]
+enabled = false
+
+[realtime]
+enabled = false
+
+[local_smtp]
+port = 55424
+
+[edge_runtime]
+enabled = false
