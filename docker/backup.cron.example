@@ -1,0 +1,2 @@
+# BusyBox crond, horário local do contêiner (America/Sao_Paulo)
+0 2 * * * /usr/bin/node /opt/agendalec/backup.mjs >>/proc/1/fd/1 2>>/proc/1/fd/2

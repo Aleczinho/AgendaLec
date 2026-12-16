@@ -1,0 +1,122 @@
+# Portainer / Docker Standalone, primeira instalação em rede privada.
+services:
+  postgres:
+    image: agendalec-ops:${IMAGE_TAG:-develop}
+    pull_policy: never
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_DB: agendalec
+      POSTGRES_PASSWORD: ${PG_BOOTSTRAP_PASSWORD:?}
+      MIGRATION_PASSWORD: ${MIGRATION_PASSWORD:?}
+      DB_PASSWORD: ${DB_PASSWORD:?}
+      BACKUP_PASSWORD: ${BACKUP_PASSWORD:?}
+    volumes:
+      - database:/var/lib/postgresql
+    networks: [data]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "agendalec"]
+      interval: 5s
+      timeout: 4s
+      retries: 24
+
+  migrate:
+    image: agendalec-api:${IMAGE_TAG:-develop}
+    pull_policy: never
+    command: ["sh", "scripts/migrate-stack.sh"]
+    restart: "no"
+    networks: [data]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_NAME: agendalec
+      DB_USER: agenda_migrate
+      DB_PASSWORD: ${MIGRATION_PASSWORD:?}
+      DB_SSL: "false"
+
+  api:
+    image: agendalec-api:${IMAGE_TAG:-develop}
+    pull_policy: never
+    restart: unless-stopped
+    init: true
+    security_opt: ["no-new-privileges:true"]
+    networks: [data, frontend]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      NODE_ENV: development
+      API_HOST: 0.0.0.0
+      API_PORT: "3001"
+      DB_AUTO_MIGRATE: "false"
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_NAME: agendalec
+      DB_USER: agenda_runtime
+      DB_PASSWORD: ${DB_PASSWORD:?}
+      DB_SSL: "false"
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?}
+      BETTER_AUTH_URL: ${BETTER_AUTH_URL:?}
+      ALLOW_REGISTRATION: ${ALLOW_REGISTRATION:-false}
+      TRUSTED_PROXY: "1"
+      SMTP_URL: ${SMTP_URL:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3001/api/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  web:
+    image: agendalec-web:${IMAGE_TAG:-develop}
+    pull_policy: never
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    networks: [frontend]
+    ports:
+      - "${APP_PORT:-8080}:80"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+
+  backup:
+    image: agendalec-ops:${IMAGE_TAG:-develop}
+    pull_policy: never
+    restart: unless-stopped
+    entrypoint: ["sh", "/opt/agendalec/start-backup.sh"]
+    networks: [data]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      TZ: America/Sao_Paulo
+      PGHOST: postgres
+      PGPORT: "5432"
+      PGDATABASE: agendalec
+      PGUSER: agenda_backup
+      PGPASSWORD: ${BACKUP_PASSWORD:?}
+      BACKUP_DIR: /backups
+      BACKUP_PRUNE: "no"
+    volumes:
+      - backups:/backups
+    healthcheck:
+      test: ["CMD-SHELL", "find /backups/agendalec -name '*.dump' -mmin -1560 | grep -q ."]
+      interval: 15m
+      start_period: 60s
+      timeout: 10s
+      retries: 2
+
+networks:
+  frontend: {}
+  data:
+    internal: true
+volumes:
+  database: {}
+  backups: {}

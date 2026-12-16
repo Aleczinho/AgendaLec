@@ -4,14 +4,14 @@ ENV NODE_ENV=production
 WORKDIR /app
 
 # O motor de consultas do Prisma precisa do OpenSSL no Alpine.
-RUN apk add --no-cache openssl
+RUN apk add --no-cache openssl postgresql-client
 
 COPY server/package.json server/package-lock.json ./
-RUN npm install --omit=dev --no-audit --no-fund
+RUN npm ci --omit=dev --no-audit --no-fund
 
-# Gera o Prisma Client; o CLI (prisma migrate deploy) fica disponível para a API aplicar as migrations ao iniciar.
+# Migrations são executadas em etapa separada, com uma role dedicada.
 COPY server/prisma ./prisma
-RUN npx prisma generate
+RUN ./node_modules/.bin/prisma generate
 
 COPY server/src ./src
 COPY server/scripts ./scripts

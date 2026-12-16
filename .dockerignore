@@ -7,3 +7,10 @@ dist
 .env
 .env.*
 docs
+**/.env*
+**/node_modules
+**/*.dump
+**/*.pem
+**/*.key
+**/*.env
+**/*.dump.*

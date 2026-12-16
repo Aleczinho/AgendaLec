@@ -2,9 +2,9 @@ name: CI e CD
 
 on:
   pull_request:
-    branches: [main]
+    branches: [develop, main]
   push:
-    branches: [main]
+    branches: [develop, main]
 
 permissions:
   contents: read
@@ -12,7 +12,23 @@ permissions:
 jobs:
   ci:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_PASSWORD: ${{ github.run_id }}-ci
+          POSTGRES_DB: agendalec_test
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 3s --health-retries 12
+    env:
+      DB_HOST: 127.0.0.1
+      DB_PORT: 5432
+      DB_NAME: agendalec_test
+      DB_USER: agenda_ci
+      DB_PASSWORD: ${{ github.run_id }}-ci-app
+      DB_SSL: 'false'
+      DATABASE_URL: postgresql://agenda_ci:${{ github.run_id }}-ci-app@127.0.0.1:5432/agendalec_test
     steps:
       - uses: actions/checkout@v4
         with:
@@ -22,32 +38,85 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm ci --prefix server
+      - run: npm --prefix server run generate
+      - name: Preparar PostgreSQL efêmero sem superusuário na API
+        env:
+          PGPASSWORD: ${{ github.run_id }}-ci
+        run: |
+          psql -h 127.0.0.1 -U postgres -d agendalec_test -v ON_ERROR_STOP=1 -v passwd="$DB_PASSWORD" <<'SQL'
+          CREATE ROLE agenda_runtime LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD :'passwd';
+          CREATE ROLE agenda_ci LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD :'passwd';
+          GRANT USAGE, CREATE ON SCHEMA public TO agenda_ci;
+          GRANT CREATE ON DATABASE agendalec_test TO agenda_ci;
+          SQL
+      - run: npm --prefix server run prisma -- validate
+      - run: npm --prefix server run prisma -- migrate deploy
+      - name: Aplicar grants como proprietário das migrations
+        env:
+          PGPASSWORD: ${{ env.DB_PASSWORD }}
+        run: psql -X -h 127.0.0.1 -U agenda_ci -d agendalec_test -v ON_ERROR_STOP=1 -v runtime=agenda_runtime -f server/scripts/runtime-grants.sql
+      - run: node server/scripts/integration.js
+        env:
+          TEST_RUNTIME_ROLE: agenda_runtime
+      - run: node --test server/test/security.unit.js
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
       - name: Verificar sintaxe da API
-        run: find server/src server/scripts -name '*.js' -print0 | xargs -0 -n1 node --check
+        run: find server/src server/scripts \( -name '*.js' -o -name '*.mjs' \) -print0 | xargs -0 -n1 node --check
 
+  dependencies:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm audit --omit=dev --audit-level=high
+      - run: npm --prefix server audit --omit=dev --audit-level=high
+        if: always()
   cd:
-    needs: ci
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [ci, dependencies]
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    concurrency: publish-main
+    concurrency: publish-${{ github.ref_name }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - name: Construir site e API
         run: |
-          docker build -f docker/Dockerfile -t agendalec-web:latest .
-          docker build -f server/Dockerfile -t agendalec-api:latest .
-          docker save agendalec-web:latest agendalec-api:latest | gzip -1 > agendalec.tar.gz
+          docker build -f docker/Dockerfile -t agendalec-web:$GITHUB_SHA .
+          docker build -f server/Dockerfile -t agendalec-api:$GITHUB_SHA .
+          docker build -f docker/ops.Dockerfile -t agendalec-ops:$GITHUB_SHA .
+      - name: Validar stack e backup no banco descartável
+        run: |
+          export IMAGE_TAG=$GITHUB_SHA APP_PORT=127.0.0.1:18080 BETTER_AUTH_URL=http://127.0.0.1:18080
+          for key in PG_BOOTSTRAP_PASSWORD MIGRATION_PASSWORD DB_PASSWORD BACKUP_PASSWORD BETTER_AUTH_SECRET; do
+            export "$key=$(openssl rand -hex 32)"
+          done
+          docker compose -f docker/stack.yml up -d
+          curl --fail --retry 10 --retry-connrefused --retry-delay 2 http://127.0.0.1:18080/api/ready
+          docker compose -f docker/stack.yml exec -T backup sh -ec 'cd /backups/agendalec; for file in *.dump; do test "$(sha256sum "$file" | cut -d" " -f1)" = "$(cat "$file.sha256")"; pg_restore -l "$file" >/dev/null; done'
+      - name: Exportar imagens para o Portainer
+        run: |
+          for service in web api ops; do
+            docker tag agendalec-$service:$GITHUB_SHA agendalec-$service:$GITHUB_REF_NAME
+            docker save -o agendalec-$service.tar agendalec-$service:$GITHUB_SHA agendalec-$service:$GITHUB_REF_NAME
+          done
+          sha256sum agendalec-*.tar > SHA256SUMS
       - name: Entregar imagens Docker
         uses: actions/upload-artifact@v4
         with:
           name: agendalec-${{ github.sha }}
-          path: agendalec.tar.gz
-          compression-level: 0
+          path: |
+            agendalec-*.tar
+            SHA256SUMS
+            docker/stack.yml
+          compression-level: 1
           retention-days: 7
           if-no-files-found: error
