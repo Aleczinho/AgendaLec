@@ -1,6 +1,7 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
-import { ShieldCheck, KeyRound, Laptop, Smartphone, MailCheck, History } from 'lucide-react'
+import { CircleCheck, CircleAlert, Info, X, ShieldCheck, KeyRound, Laptop, Smartphone, MailCheck, History } from 'lucide-react'
 import { authClient } from '@/lib/auth-client'
 import { API_URL } from '@/lib/api'
 import { useAuth } from '@/app/providers/AuthProvider'
@@ -29,12 +30,36 @@ function device(agent:string){
   const browser=['Edg','Firefox','Chrome','Safari'].find(name=>agent.includes(name))
   return [os,browser==='Edg'?'Edge':browser].filter(Boolean).join(' · ') || 'Navegador não identificado'
 }
+type Notice = {kind:'success'|'error'|'info',text:string}
+
+function VerificationNotice({notice,close}:{notice:Notice,close:()=>void}){
+  const success=notice.kind==='success'
+  const Icon=success?CircleCheck:notice.kind==='error'?CircleAlert:Info
+  useEffect(()=>{
+    if(!success)return
+    const timer=window.setTimeout(close,7000)
+    return ()=>window.clearTimeout(timer)
+  },[success,close])
+  return createPortal(<div className={'verification-notice is-'+notice.kind}>
+    <Icon aria-hidden size={23}/>
+    <div role={notice.kind==='error'?'alert':'status'}>
+      {success&&<strong>E-mail de verificação enviado</strong>}
+      {notice.text}
+    </div>
+    <button type="button" onClick={close} aria-label="Fechar notificação"><X size={18}/></button>
+    {success&&<span aria-hidden className="verification-progress"/>}
+  </div>,document.body)
+}
+
 export default function Security(){
   const {email}=useAuth()
   const {role}=useAccess()
   const [data,setData]=useState<SecurityData>()
   const [setup,setSetup]=useState<{key:string,codes:string[]}>()
   const [busy,setBusy]=useState(false)
+  const [notice,setNotice]=useState<Notice>()
+  const closeNotice=useCallback(()=>setNotice(undefined),[])
+  const [sending,setSending]=useState(false)
   const [message,setMessage]=useState('')
   const load=async()=>setData(await security('list'))
   useEffect(()=>{void load().catch(()=>setMessage('Não foi possível consultar suas sessões.'))},[])
@@ -42,6 +67,33 @@ export default function Security(){
     setBusy(true);setMessage('')
     try{await task()}catch{setMessage('Não foi possível concluir. Confira seus dados ou entre novamente.')}
     finally{setBusy(false)}
+  }
+  async function verifyEmail(){
+    if(!email||busy)return
+    closeNotice()
+    setBusy(true)
+    setSending(true)
+    setMessage('')
+    try{
+      const {data:result,error}=await authClient.sendVerificationEmail({email,callbackURL:location.origin+'/security'})
+      if(error?.code==='EMAIL_ALREADY_VERIFIED'){
+        await load()
+        setNotice({kind:'info',text:'Seu e-mail já foi verificado.'})
+      }else if(error?.status===429){
+        setNotice({kind:'error',text:'Muitas tentativas. Aguarde um minuto e tente novamente.'})
+      }else if(!error&&result?.status&&'delivery' in result&&result.delivery==='smtp'){
+        setNotice({kind:'success',text:'Confira a caixa de entrada e o spam de '+email+'. O link vale por 30 minutos.'})
+      }else if(!error&&result?.status&&'delivery' in result&&result.delivery==='local'){
+        setNotice({kind:'info',text:'Mensagem salva na caixa de saída local. O envio por e-mail está desativado.'})
+      }else{
+        setNotice({kind:'error',text:'Não foi possível confirmar o envio. Confira sua sessão e tente novamente.'})
+      }
+    }catch{
+      setNotice({kind:'error',text:'Não foi possível confirmar o envio. Confira sua conexão e tente novamente.'})
+    }finally{
+      setBusy(false)
+      setSending(false)
+    }
   }
   function factor(event:FormEvent<HTMLFormElement>){
     event.preventDefault()
@@ -75,7 +127,8 @@ export default function Security(){
   }
   return <section className="studio account-security">
     <header><h1><ShieldCheck aria-hidden/> Segurança da conta</h1><p>Gerencie sua privacidade e seus acessos.</p></header>
-    <p role="status">{message}</p>
+    {notice&&<VerificationNotice notice={notice} close={closeNotice}/>}
+    {message&&<p role="status">{message}</p>}
     {data&&<>
       <section className="panel">
         <div className="security-line"><KeyRound/><strong>Senha</strong><Link className="btn btn-secondary" to="/profile#password">Alterar</Link></div>
@@ -92,11 +145,7 @@ export default function Security(){
             </form>}
         </details>
         <div className="security-line"><MailCheck/><strong>{data.email_verified?'E-mail verificado':'E-mail pendente'}</strong>
-          {!data.email_verified&&email&&<button className="btn btn-secondary" disabled={busy} onClick={()=>void perform(async()=>{
-            const result=await authClient.sendVerificationEmail({email,callbackURL:location.origin+'/security'})
-            if(result.error)throw Error()
-            setMessage('Verifique sua caixa de entrada.')
-          })}>Verificar</button>}</div>
+          {!data.email_verified&&email&&<button className="btn btn-secondary" disabled={busy} onClick={verifyEmail}>{sending?'Enviando…':'Verificar'}</button>}</div>
       </section>
       <section className="panel">
         <h2>Sessões ativas ({data.sessions.length})</h2>

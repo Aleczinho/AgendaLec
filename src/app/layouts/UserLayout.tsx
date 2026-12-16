@@ -1,7 +1,7 @@
 import { Activity } from 'lucide-react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useState, useEffect } from 'react'
-import { CalendarDays, CalendarClock, LayoutDashboard, LogOut, PanelLeft, Settings, ListChecks, Menu, Plus, Search, ShieldCheck, User, Bell, Repeat, Target, Timer, Notebook, ChartColumn, MessageSquare } from 'lucide-react'
+import { CalendarDays, CalendarClock, LayoutDashboard, LogOut, Settings, ListChecks, Menu, Plus, Search, ShieldCheck, User, Bell, Repeat, Target, Timer, Notebook, ChartColumn, MessageSquare } from 'lucide-react'
 import { useAuth } from '@/app/providers/AuthProvider'
 
 import { Dialog } from '@/components/ui/Dialog'
@@ -31,7 +31,13 @@ const UserLayout = () => {
   const { logout, displayName, email } = useAuth()
   const navigate = useNavigate()
   const [logoutError, setLogoutError] = useState('')
-  const [collapsed, setCollapsed] = useState(false)
+  const [collapsed, setCollapsed] = useState(() => window.matchMedia('(min-width: 768px) and (max-width: 1023px)').matches)
+  useEffect(() => {
+    const tablet = window.matchMedia('(min-width: 768px) and (max-width: 1023px)')
+    const update = () => { setCollapsed(tablet.matches); setTip(undefined) }
+    tablet.addEventListener('change',update)
+    return () => tablet.removeEventListener('change',update)
+  },[])
   const {available,permissions,flags}=useAccess()
   const [menu,setMenu]=useState<'more'|'tools'|'create'|null>(null)
   const secondary=extra.filter(entry=>available?flags[entry.to.slice(1)]!==false:['/routine','/settings','/security'].includes(entry.to))
@@ -39,7 +45,7 @@ const UserLayout = () => {
   const { pathname } = useLocation()
   const [tip, setTip] = useState<{ label: string; top: number }>()
   const showTip = (target: EventTarget) => {
-    if (!collapsed && !window.matchMedia('(min-width: 768px) and (max-width: 1023px)').matches) return
+    if (!collapsed) return
     const link = target instanceof Element && target.closest<HTMLElement>('.sidebar-link')
     const label = link && link.getAttribute('aria-label')
     setTip(label ? { label, top: link.getBoundingClientRect().top } : undefined)
@@ -59,7 +65,7 @@ const UserLayout = () => {
       key={to}
       end={to === '/calendar'}
       aria-label={label}
-      className={({ isActive }) => `sidebar-link${available && secondary.some(item=>item.to===to)?' secondary':''}${isActive ? ' is-active' : ''}`}
+      className={({ isActive }) => `sidebar-link${secondary.some(item=>item.to===to)?' secondary':''}${isActive ? ' is-active' : ''}`}
     >
       <Icon size={19} strokeWidth={1.8} />
       <span>{label}</span>
@@ -90,15 +96,16 @@ const UserLayout = () => {
   return (
     <div className={collapsed ? 'app-shell compact' : 'app-shell'}>
       <aside className="app-sidebar" onScroll={() => setTip(undefined)}>
-        <NavLink to="/calendar" className="brand-lockup desktop-brand" aria-label="AgendaLec">
-          <span className="brand-mark"><CalendarDays size={19} /></span>
-          <span>Agenda<span className="brand-accent">Lec</span></span>
-        </NavLink>
-
-        <button className="icon-button collapse" aria-expanded={!collapsed} title={collapsed ? 'Expandir menu' : 'Recolher menu'} onClick={() => { setTip(undefined); setCollapsed(!collapsed) }}>
-          <PanelLeft size={19} />
-        </button>
-        <nav className={available?'sidebar-navigation platform-nav':'sidebar-navigation'} aria-label="Navegação principal"
+        <div className="brand-lockup desktop-brand">
+          <button type="button" className="brand-mark" aria-expanded={!collapsed}
+            aria-controls="primary-navigation" aria-label={collapsed?'Expandir menu':'Recolher menu'}
+            title={collapsed?'Expandir menu':'Recolher menu'}
+            onClick={()=>{ setTip(undefined); setCollapsed(value=>!value) }}>
+            <CalendarDays size={21} aria-hidden/>
+          </button>
+          <NavLink to="/calendar">Agenda<span className="brand-accent">Lec</span></NavLink>
+        </div>
+        <nav id="primary-navigation" className="sidebar-navigation platform-nav" aria-label="Navegação principal"
           onPointerOver={e => showTip(e.target)} onPointerLeave={() => setTip(undefined)}
           onFocus={e => showTip(e.target)} onBlur={() => setTip(undefined)}>
           {available&&<button className="sidebar-link desktop-tool" onClick={()=>setMenu('create')} aria-label="Criar"><Plus size={19}/><span>Criar</span></button>}
@@ -109,7 +116,7 @@ const UserLayout = () => {
             onClick={() => setMenu('tools')}><Menu size={19}/><span>Produtividade</span></button>}
 
           {accountLinks.map(renderLink)}
-          {available&&<button aria-haspopup="dialog" className={`sidebar-link more${secondary.some(item => item.to === pathname) ? ' is-active' : ''}`} onClick={()=>setMenu('more')}><Menu size={19}/><span>Mais</span></button>}
+          <button aria-haspopup="dialog" className={`sidebar-link more${secondary.some(item => item.to === pathname) ? ' is-active' : ''}`} onClick={()=>setMenu('more')}><Menu size={19}/><span>Mais</span></button>
         </nav>
 
         <div className="sidebar-account">

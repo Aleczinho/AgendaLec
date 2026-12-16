@@ -4,7 +4,7 @@ import { Dialog } from '@/components/ui/Dialog'
 import { WeekStrip } from '@/components/calendar/WeekStrip'
 import { dateToLocalISO } from '@/lib/routines'
 import { useEffect, useMemo, useState } from 'react'
-import { ChevronLeft, ChevronRight, Plus } from 'lucide-react'
+import { ChevronLeft, ChevronRight, ListChecks, Plus } from 'lucide-react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { DayView } from '@/components/calendar/DayView'
 import { MonthGrid } from '@/components/calendar/MonthGrid'
@@ -22,6 +22,7 @@ import { formatClock } from '@/lib/timeFormat'
 
 export const CalendarPage = () => {
   const { available } = useAccess()
+  const [planning,setPlanning] = useState(false)
   const [layers,setLayers] = useState({Compromissos:true,Rotinas:true,Feriados:true})
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -271,9 +272,15 @@ export const CalendarPage = () => {
         <div>
           <h1>Calendário</h1>
         </div>
-        <button type="button" className="btn btn-primary calendar-create-button" onClick={() => openCreate()} aria-label="Adicionar compromisso">
-          <Plus size={18} /> <span>Adicionar compromisso</span>
-        </button>
+        <div className="calendar-actions">
+          {available && <button type="button" className="btn btn-secondary calendar-plan-button"
+            aria-haspopup="dialog" onClick={()=>setPlanning(true)}>
+            <ListChecks size={18} aria-hidden/> Planejamento
+          </button>}
+          <button type="button" className="btn btn-primary calendar-create-button" onClick={() => openCreate()} aria-label="Adicionar compromisso">
+            <Plus size={18} /> <span>Adicionar compromisso</span>
+          </button>
+        </div>
       </header>
 
       <section className="calendar-panel" aria-label="Calendário">
@@ -317,11 +324,6 @@ export const CalendarPage = () => {
         {routineDataError && <p role="alert" className="inline-error">{routineDataError}</p>}
         {errorMessage && <p role="alert" className="inline-error">{errorMessage}</p>}
         {isLoadingCalendarData && <p role="status" className="calendar-loading">Carregando compromissos...</p>}
-        {view === 'month' && !isLoadingCalendarData && !calendarDataError && !routineDataError && records.length === 0 && visibleRoutineOccurrences.length === 0 && (
-          <div className="calendar-no-events" role="status">
-            <p>Ainda não há compromissos neste período. Use “Adicionar compromisso” para criar um.</p>
-          </div>
-        )}
 
         {view === 'month' && (
           <MonthGrid
@@ -358,6 +360,8 @@ export const CalendarPage = () => {
           {holidays.filter(item => isSameLocalDay(item.date, selectedDate)).map(item =>
             <p className="routine-holiday-alert" key={item.name}>{item.name}</p>)}
           <DayView
+            showEmpty={!isLoadingCalendarData && !calendarDataError && !routineDataError}
+            filtered={!layers.Compromissos || !layers.Rotinas}
             date={selectedDate}
             events={viewEvents.filter(event => isSameLocalDay(event.date, selectedDate))}
             onEdit={openEdit}
@@ -368,7 +372,9 @@ export const CalendarPage = () => {
         </div>
       </section>
 
-      {available && <DayPlan date={selectedDate} />}
+      {available && planning && <Dialog titleId="day-plan-title" onClose={()=>setPlanning(false)}>
+        <DayPlan date={selectedDate} onClose={()=>setPlanning(false)} />
+      </Dialog>}
       {isCreating && (
         <Dialog titleId="event-modal-title" onClose={() => setIsCreating(false)}>
             <EventForm

@@ -97,6 +97,26 @@ describe('autenticação Better Auth (cookies HTTP-only)', opts, () => {
     assert.equal((await call('/api/db',{cookie:login.cookie,body:{table:'events',op:'select'}})).status,401)
   })
 
+  test('verificação distingue a caixa local e preserva a resposta anônima',{skip:!process.env.TEST_OUTBOX},async()=>{
+    const fs=await import('node:fs/promises')
+    const {join}=await import('node:path')
+    const user=await register()
+    const send=cookie=>call('/api/auth/send-verification-email',{cookie,body:{email:user.email,callbackURL:BASE+'/security'}})
+    const sent=await send(user.cookie)
+    assert.equal(sent.status,200)
+    assert.equal(sent.json.delivery,'local')
+    const files=await fs.readdir(process.env.TEST_OUTBOX)
+    const messages=await Promise.all(files.map(f=>fs.readFile(join(process.env.TEST_OUTBOX,f),'utf8')))
+    const link=messages.find(m=>m.startsWith(user.email+'\n'))?.trim().split('\n').pop()
+    assert.ok(link)
+    const verified=await fetch(link,{redirect:'manual'})
+    assert.equal(verified.headers.get('location'),BASE+'/security')
+    const result=await call('/api/security',{cookie:user.cookie,body:{action:'list'}})
+    assert.equal(result.json.email_verified,true)
+    assert.equal((await send(user.cookie)).status,400)
+    assert.equal((await send()).json.delivery,undefined)
+  })
+
   test('recuperação local revoga sessão e rejeita token reutilizado',{skip:!process.env.TEST_OUTBOX},async()=>{
     const fs=await import('node:fs/promises')
     const {join}=await import('node:path')

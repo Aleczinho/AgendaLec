@@ -18,6 +18,8 @@ interface DayEvent {
 }
 
 interface DayViewProps {
+  showEmpty: boolean
+  filtered: boolean
   date: Date
   events: DayEvent[]
   onEdit: (event: DayEvent) => void
@@ -33,7 +35,10 @@ export const DayView = ({
   onDelete,
   onToggleComplete,
   onCreateEvent,
+  filtered,
+  showEmpty,
 }: DayViewProps) => {
+  if (!showEmpty && !events.length) return null
   const sortedEvents = [...events].sort((a, b) => a.date.getTime() - b.date.getTime())
 
   return (
@@ -44,9 +49,9 @@ export const DayView = ({
 
       {sortedEvents.length === 0 ? (
         <div className="calendar-empty">
-          <p>Nenhum compromisso neste dia.</p>
+          <p>{filtered ? 'Nenhum item visível com os filtros atuais.' : 'Nenhum compromisso neste dia.'}</p>
           <button type="button" className="btn btn-secondary" onClick={() => onCreateEvent(date)}>
-            Criar primeiro compromisso
+            Adicionar compromisso
           </button>
         </div>
       ) : (

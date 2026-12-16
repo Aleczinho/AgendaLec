@@ -919,7 +919,13 @@
 
 .app-shell { --rail: 240px; }
 .app-shell.compact { --rail: 72px; }
-.app-sidebar .collapse { margin: 24px 0 12px; }
+.desktop-brand { margin-bottom: 22px; flex: none; }
+.desktop-brand .brand-mark { height: 44px; width: 44px; }
+.desktop-brand .brand-mark:hover { background: var(--selected-background); }
+.calendar-actions { display: flex; gap: 8px; align-items: center; }
+.calendar-page-heading { flex-wrap: wrap; }
+.calendar-period-controls { min-width: 0; }
+.calendar-toolbar { flex-wrap: wrap; }
 .sidebar-link.is-active { box-shadow: inset 3px 0 var(--color-primary); }
 
 .sidebar-navigation {
@@ -1819,30 +1825,6 @@ body:has(dialog[open]) { overflow: hidden; }
   padding: 10px 18px;
   color: var(--color-text-secondary);
   font-size: 12px;
-}
-
-.calendar-no-events {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin: 14px 18px 0;
-  padding: 10px 12px;
-  border: 1px solid var(--color-border);
-  border-radius: 9px;
-  background: var(--color-surface-subtle);
-  color: var(--color-text-secondary);
-  font-size: 12px;
-}
-
-.calendar-no-events button {
-  flex: 0 0 auto;
-  padding: 4px 7px;
-  border-radius: 5px;
-  background: var(--color-primary-soft);
-  color: var(--color-primary);
-  font-size: 12px;
-  font-weight: 650;
 }
 
 .app-notice {

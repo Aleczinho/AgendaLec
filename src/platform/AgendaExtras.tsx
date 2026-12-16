@@ -26,8 +26,8 @@ export function DailyPlan(){
   </div>
 }
 
-export function DayPlan({date}:{date:Date}){
-  const {items}=useItems('tasks,habits,goals')
+export function DayPlan({date,onClose}:{date:Date,onClose:()=>void}){
+  const {items,loading,error}=useItems('tasks,habits,goals')
   const {events}=useCalendar()
   const {flags}=useAccess()
   const [types,setTypes]=useState(['tasks'])
@@ -37,13 +37,19 @@ export function DayPlan({date}:{date:Date}){
   const timed=events.filter(e=>e.end_at&&!e.all_day&&e.status!=='cancelled'&&iso(new Date(e.start_at))===day)
   const clashes=timed.flatMap((a,i)=>timed.slice(i+1).filter(b=>Date.parse(a.start_at)<Date.parse(b.end_at)&&Date.parse(b.start_at)<Date.parse(a.end_at))
     .map(b=>[a,b]))
-  return <section className="platform-panel studio">
-    <header><h2>Planejamento · {dayLabel(day)}</h2><Link className="btn btn-secondary" to={'/tasks?edit=new&date='+day}>Nova tarefa</Link></header>
+  return <section className="event-form-card studio day-plan">
+    <header className="row spread">
+      <div><h2 id="day-plan-title">Planejamento</h2><small>{date.toLocaleDateString('pt-BR',{dateStyle:'full'})}</small></div>
+      <button type="button" className="btn btn-secondary" onClick={onClose}>Fechar</button>
+    </header>
     <div className="tools">{(['tasks','goals','habits'] as const).filter(kind=>flags[kind]!==false).map(kind=><label className="check-row" key={kind}>
       <input type="checkbox" checked={types.includes(kind)} onChange={()=>setTypes(types.includes(kind)?types.filter(t=>t!==kind):[...types,kind])}/>{names[kind]}</label>)}</div>
+    {loading && <p role="status">Carregando planejamento…</p>}
+    {error && <p role="alert">{error}</p>}
     {list.map(i=><Link key={i.id} className="sidebar-link" to={'/'+i.kind+'?edit='+i.id}>{names[i.kind]} · {i.title}</Link>)}
-    {!list.length&&<small>Nenhum item previsto nesta seleção.</small>}
+    {!loading&&!error&&!list.length&&<small>{types.length?'Nenhum item previsto para este dia.':'Selecione um tipo de item acima.'}</small>}
     {clashes.map(([a,b])=><p key={a.id+b.id} className="text-warning">Sobreposição de horários · {a.title} e {b.title}</p>)}
+    <Link className="btn btn-primary" to={'/tasks?edit=new&date='+day}>Nova tarefa</Link>
   </section>
 }
 

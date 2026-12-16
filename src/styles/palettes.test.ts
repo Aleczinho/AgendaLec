@@ -10,8 +10,14 @@ function luminance(hex:string) {
 for(const name of ['areia','violeta','azul','verde','vinho','laranja','rosa']){
   test('contraste dos tokens de texto em '+name,()=>{
     const block=css.split('[data-palette="'+name+'"] {')[1].split('}')[0]
-    const colors=(token:string)=>block.split('--color-'+token+':')[1].split(';')[0].match(/#[0-9a-f]{6}/gi)!
+    const colors=(token:string)=>['','dark-'].map(prefix=>block.split('--'+prefix+'color-'+token+':')[1].split(';')[0].trim())
+    const value=(key:string)=>block.split('--'+key+':')[1].split(';')[0].trim()
+    const buttons=[value('category-default'),value('dark-color-primary')]
+    const foregrounds=['#ffffff',value('ink')]
     for(const mode of [0,1]){
+      const button=luminance(buttons[mode])
+      const foreground=luminance(foregrounds[mode])
+      expect((Math.max(button,foreground)+.05)/(Math.min(button,foreground)+.05)).toBeGreaterThanOrEqual(4.5)
       for(const background of ['bg','surface','surface-subtle']){
         for(const text of ['text-primary','text-secondary']){
           const a=luminance(colors(background)[mode])

@@ -9,7 +9,7 @@ import { createAuthMiddleware, APIError } from 'better-auth/api'
 import { twoFactor } from 'better-auth/plugins'
 import { throttle } from './throttle.js'
 import { validPassword } from './security.js'
-import { sendResetPassword, sendVerificationEmail, passwordChanged, securityNotice } from './mail.js'
+import { deliveryMode, sendResetPassword, sendVerificationEmail, passwordChanged, securityNotice } from './mail.js'
 
 const BCRYPT_ROUNDS = 12
 
@@ -79,6 +79,11 @@ export const auth = betterAuth({
       if(ctx.path.startsWith('/two-factor/')) body.trustDevice=false
     }),
     after:createAuthMiddleware(async ctx=>{
+      // Anonymous requests must keep Better Auth's generic, non-enumerating response.
+      if (ctx.path === '/send-verification-email' && ctx.context.session?.user &&
+          ctx.context.returned?.status === true) {
+        return ctx.json({status:true,delivery:deliveryMode})
+      }
       const current=ctx.context.newSession
       if(current && ['/two-factor/verify-totp','/two-factor/verify-backup-code'].includes(ctx.path)){
         await prisma.sessions.updateMany({where:{id:current.session.id,user_id:current.user.id},data:{mfa_at:new Date()}})
