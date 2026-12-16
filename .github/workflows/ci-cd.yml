@@ -80,14 +80,21 @@ jobs:
         if: always()
   cd:
     needs: [ci, dependencies]
-    if: github.event_name == 'push'
+    # Deploy automatico somente na main. Push na develop roda apenas CI e auditoria.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     concurrency: publish-${{ github.ref_name }}
+    permissions:
+      contents: read
+      packages: write
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
       - name: Construir site e API
         run: |
           docker build -f docker/Dockerfile -t agendalec-web:$GITHUB_SHA .
@@ -102,21 +109,29 @@ jobs:
           docker compose -f docker/stack.yml up -d
           curl --fail --silent --show-error --retry 15 --retry-all-errors --retry-delay 2 --max-time 5 --retry-max-time 60 http://127.0.0.1:18080/api/ready
           docker compose -f docker/stack.yml exec -T backup sh -ec 'cd /backups/agendalec; for file in *.dump; do test "$(sha256sum "$file" | cut -d" " -f1)" = "$(cat "$file.sha256")"; pg_restore -l "$file" >/dev/null; done'
-      - name: Exportar imagens para o Portainer
+      - name: Login no GHCR
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.repository_owner }} --password-stdin
+
+      - name: Publicar imagens no GHCR
         run: |
           for service in web api ops; do
-            docker tag agendalec-$service:$GITHUB_SHA agendalec-$service:$GITHUB_REF_NAME
-            docker save -o agendalec-$service.tar agendalec-$service:$GITHUB_SHA agendalec-$service:$GITHUB_REF_NAME
+            IMAGE_ID=ghcr.io/${{ github.repository_owner }}/agendalec-$service
+            # minusculas obrigatorias no GHCR
+            IMAGE_ID=$(echo "$IMAGE_ID" | tr '[:upper:]' '[:lower:]')
+            docker tag agendalec-$service:$GITHUB_SHA "$IMAGE_ID:$GITHUB_SHA"
+            docker tag agendalec-$service:$GITHUB_SHA "$IMAGE_ID:latest"
+            docker push "$IMAGE_ID:$GITHUB_SHA"
+            docker push "$IMAGE_ID:latest"
           done
-          sha256sum agendalec-*.tar > SHA256SUMS
-      - name: Entregar imagens Docker
-        uses: actions/upload-artifact@v6
-        with:
-          name: agendalec-${{ github.sha }}
-          path: |
-            agendalec-*.tar
-            SHA256SUMS
-            docker/stack.yml
-          compression-level: 1
-          retention-days: 7
-          if-no-files-found: error
+
+      - name: Deploy no Portainer
+        env:
+          PORTAINER_URL: ${{ secrets.PORTAINER_URL }}
+          PORTAINER_API_KEY: ${{ secrets.PORTAINER_API_KEY }}
+          PORTAINER_ENDPOINT_ID: ${{ secrets.PORTAINER_ENDPOINT_ID }}
+          PORTAINER_STACK_ID: ${{ secrets.PORTAINER_STACK_ID }}
+          GHCR_USERNAME: ${{ github.repository_owner }}
+          GHCR_PAT: ${{ secrets.GHCR_PULL_PAT }}
+          IMAGE_TAG: ${{ github.sha }}
+          PORTAINER_READY_URL: ${{ secrets.PORTAINER_READY_URL }}
+        run: node scripts/deploy-portainer.mjs
