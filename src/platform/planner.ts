@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { addDays, startOfWeek, subWeeks } from 'date-fns'
 import { dateToLocalISO as iso } from '@/lib/routines'
-import { supabase } from '@/lib/supabase'
+import { db } from '@/lib/api'
 import { useAccess } from './Access'
 
 export const names = {
@@ -68,8 +68,8 @@ export function useItems(kinds:string) {
     setLoading(true)
     const selected=kinds.split(',')
     Promise.all([
-      collect<Item>(i=>supabase.from('planner_items').select('*').in('kind',selected).order('id').range(i,i+499)),
-      selected.includes('habits') ? collect<Entry>(i=>supabase.from('habit_entries').select('habit_id,day').order('day').order('habit_id').range(i,i+499)) : [],
+      collect<Item>(i=>db.from('planner_items').select('*').in('kind',selected).order('id').range(i,i+499)),
+      selected.includes('habits') ? collect<Entry>(i=>db.from('habit_entries').select('habit_id,day').order('day').order('habit_id').range(i,i+499)) : [],
     ]).then(([rows,history])=>{
       if(active){setItems(rows);setEntries(history);setError('')}
     }).catch(()=>{if(active)setError('Falha ao carregar. Atualize a página para tentar novamente.')})
@@ -86,12 +86,12 @@ export function useItems(kinds:string) {
     return true
   }
   const save=(values:Partial<Item>,id?:string)=>run(id
-    ?supabase.from('planner_items').update(values).eq('id',id)
-    :supabase.from('planner_items').insert(values))
-  const remove=(id:string)=>run(supabase.from('planner_items').delete().eq('id',id))
+    ?db.from('planner_items').update(values).eq('id',id)
+    :db.from('planner_items').insert(values))
+  const remove=(id:string)=>run(db.from('planner_items').delete().eq('id',id))
   const mark=(habit_id:string,day:string,done:boolean)=>run(done
-    ?supabase.from('habit_entries').delete().match({habit_id,day})
-    :supabase.from('habit_entries').insert({habit_id,day}))
+    ?db.from('habit_entries').delete().match({habit_id,day})
+    :db.from('habit_entries').insert({habit_id,day}))
   return {items,entries,loading,error,busy,save,remove,mark}
 }
 export function elapsed(timer:Pick<Item,'progress'|'running_since'|'target'>,now:number) {

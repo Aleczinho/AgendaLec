@@ -45,6 +45,19 @@ export const toDb = (type, value, { write = false } = {}) => {
     case 'date': return parseDate(value)
     case 'time': return parseTime(value)
     case 'timestamp': return parseTimestamp(value)
+    case 'number':
+      if (typeof value !== 'number' || !Number.isFinite(value)) throw invalid('número')
+      return value
+    case 'bool':
+      if (typeof value !== 'boolean') throw invalid('booleano')
+      return value
+    case 'text':
+      if (typeof value !== 'string') throw invalid('texto')
+      return value
+    case 'int':
+      if (!Number.isSafeInteger(value)) throw invalid('inteiro')
+      return value
+    case 'text[]':
     case 'int[]':
       if (!Array.isArray(value)) throw invalid('lista')
       return value
@@ -57,7 +70,8 @@ export const fromDb = (def, row) => {
   const out = {}
   for (const [key, value] of Object.entries(row)) {
     const type = def.types[key]
-    if (!(value instanceof Date)) out[key] = value
+    if (type === 'number' && value != null) out[key] = Number(value)
+    else if (!(value instanceof Date)) out[key] = value
     else if (type === 'date') out[key] = value.toISOString().slice(0, 10)
     else if (type === 'time') out[key] = value.toISOString().slice(11, 19)
     else out[key] = value.toISOString()

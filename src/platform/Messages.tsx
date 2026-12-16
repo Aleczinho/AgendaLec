@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { supabase } from '@/lib/supabase'
+import { db } from '@/lib/api'
 
 type Message = {
   id:string, category:string, title?:string, body:string, status?:string, archived?:boolean, expires_at?:string,
@@ -16,8 +16,8 @@ export default function Messages({ admin=false, announcements=false }:{admin?:bo
     let active=true
     const load=async()=>{
       const {data,error}=admin
-        ?await supabase.rpc('agenda_messages',{section:announcements?'announcements':'feedback',page_no:page})
-        :await supabase.from('requests').select('*').order('created_at',{ascending:false}).range(page*20,page*20+19)
+        ?await db.rpc('agenda_messages',{section:announcements?'announcements':'feedback',page_no:page})
+        :await db.from('requests').select('*').order('created_at',{ascending:false}).range(page*20,page*20+19)
       if(!active)return
       if(error)setError('Não foi possível carregar as mensagens.')
       else setRows(data)
@@ -36,8 +36,8 @@ export default function Messages({ admin=false, announcements=false }:{admin?:bo
     if(topic==='Exclusão da conta'&&!confirm('Solicitar uma revisão para excluir sua conta? Seus dados serão mantidos até o atendimento.'))return
     setBusy(true)
     const result=admin
-      ?await supabase.rpc('agenda_moderate',{operation:'publish',heading:fields.get('heading'),topic,message,expiration:expiration?new Date(expiration).toISOString():null})
-      :await supabase.rpc('agenda_feedback',{topic,message})
+      ?await db.rpc('agenda_moderate',{operation:'publish',heading:fields.get('heading'),topic,message,expiration:expiration?new Date(expiration).toISOString():null})
+      :await db.rpc('agenda_feedback',{topic,message})
     setBusy(false)
     if(result.error){setError(admin?'Verifique o texto e a data de expiração.':'Não foi possível enviar. Limite de cinco solicitações por hora.');return}
     form.reset()
@@ -48,7 +48,7 @@ export default function Messages({ admin=false, announcements=false }:{admin?:bo
   }
   async function moderate(resource:string,operation:string){
     if(!confirm('Confirmar esta alteração?'))return
-    const {error}=await supabase.rpc('agenda_moderate',{resource,operation})
+    const {error}=await db.rpc('agenda_moderate',{resource,operation})
     if(error)setError('Não foi possível alterar esta mensagem.')
     else refresh(v=>v+1)
   }

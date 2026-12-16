@@ -1,7 +1,7 @@
 import { cn } from '@/lib/utils'
 import { useForm } from 'react-hook-form'
 import { z } from 'zod'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { errorMessage } from '@/lib/errors'
 import { formatDateInput, isValidDateInput, maskDateInput } from '@/lib/dateInput'
 
@@ -41,9 +41,8 @@ export const EventForm = ({
     register,
     handleSubmit,
     formState: { errors },
-    reset,
   } = useForm<EventFormValues>({
-    defaultValues: {
+    defaultValues: initialData ?? {
       title: '',
       description: '',
       date: formatDateInput(new Date()),
@@ -59,10 +58,6 @@ export const EventForm = ({
     required: 'A data é obrigatória',
     validate: value => isValidDateInput(value) || 'Informe uma data válida no formato dd/mm/aa',
   })
-
-  useEffect(() => {
-    if (initialData) reset(initialData)
-  }, [initialData, reset])
 
   const onSubmitHandler = handleSubmit(async (values: EventFormValues) => {
     setIsSubmitting(true)
@@ -94,10 +89,10 @@ export const EventForm = ({
             <label htmlFor="event-title" className="block text-sm font-medium text-secondary mb-1">Título</label>
             <input id="event-title"
               {...register('title', { required: 'O título é obrigatório' })}
-              className={cn('input', errors.title && 'border-red-500')}
+              className={cn('input', errors.title && 'input-error')}
               required
             />
-            {errors.title && <p className="text-sm text-red-600">{errors.title.message}</p>}
+            {errors.title && <p role="alert" className="text-sm text-error">{errors.title.message}</p>}
           </div>
 
           <div className="event-form-grid">
@@ -109,13 +104,13 @@ export const EventForm = ({
                   event.target.value = maskDateInput(event.target.value)
                   void dateField.onChange(event)
                 }}
-                className={cn('input', errors.date && 'border-red-500')}
+                className={cn('input', errors.date && 'input-error')}
                 inputMode="numeric"
                 placeholder="dd/mm/aa"
                 aria-describedby={errors.date ? 'event-date-error' : undefined}
                 required
               />
-              {errors.date && <p id="event-date-error" className="text-sm text-red-600">{errors.date.message}</p>}
+              {errors.date && <p id="event-date-error" className="text-sm text-error">{errors.date.message}</p>}
             </div>
             <label className="form-checkbox">
               <input type="checkbox" {...register('all_day')} />
@@ -193,7 +188,7 @@ export const EventForm = ({
           </details>
 
           <div className="event-form-actions">
-            {submitError && <p role="alert" className="text-sm text-red-600">{submitError}</p>}
+            {submitError && <p role="alert" className="text-sm text-error">{submitError}</p>}
             <button
               type="submit"
               className="btn btn-primary"

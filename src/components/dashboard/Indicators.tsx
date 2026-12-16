@@ -16,8 +16,8 @@ export const Indicator = ({
   trend = 'neutral',
 }: IndicatorProps) => {
   const trendClass = {
-    up: 'text-green-600',
-    down: 'text-red-600',
+    up: 'text-success',
+    down: 'text-error',
     neutral: 'text-text-secondary',
   }[trend]
 

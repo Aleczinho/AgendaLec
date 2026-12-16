@@ -6,7 +6,6 @@
 .icon-button { width: 44px; height: 44px; }
 .input, .select, .routine-form :is(input, select, textarea) { border-color: var(--control-border); }
 .input:focus-visible, .select:focus-visible { outline: 2px solid var(--focus-ring); }
-.btn-danger { background: var(--color-error); color: var(--primary-foreground); }
 .calendar-loading::after {
   content: "";
   display: block;
@@ -91,13 +90,13 @@
 }
 .preference-panel label:has(input:focus-visible) { outline: 2px solid var(--focus-ring); outline-offset: 3px; }
 .palette-options label { border-color: transparent; font-size: 13px; gap: 6px; }
-.palette-options span, .preview-accent, .preview-brand svg {
+.palette-options span, .preview-brand svg {
   display: grid;
   place-items: center;
   color: var(--primary-foreground);
   background: var(--color-primary);
 }
-.palette-options span { color: light-dark(#fff, #191613); width: 34px; height: 34px; border-radius: 50%; }
+.palette-options span { width: 34px; height: 34px; border-radius: 50%; }
 .theme-preview-wrapper { grid-column: 2; grid-row: 1 / span 2; position: sticky; top: 24px; }
 .theme-preview-wrapper > p { font-weight: 600; margin-bottom: 12px; }
 .theme-preview-wrapper > small { display: block; margin-top: 12px; color: var(--color-text-secondary); }
@@ -122,7 +121,12 @@
   padding-left: 12px;
   border-left: 3px solid var(--color-primary);
 }
-.preview-accent { padding: 12px; border-radius: 8px; font-weight: 600; }
+.preview-selected { display: inline-block; padding: 4px 10px; border-radius: 8px; color: var(--selected-foreground); background: var(--selected-background); }
+.preview-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+.preview-actions .btn { padding: 8px; flex: auto; pointer-events: none; }
+.preview-day, .planning section, .preference-panel, .studio .panel, .platform-panel { box-shadow: var(--shadow-sm); }
+:is(.input, .select).input-error { border-color: var(--color-error); }
+::placeholder { color: var(--color-text-muted); opacity: 1; }
 .routine-timeline-item.status-cancelled .routine-timeline-content { border-color: var(--color-error); }
 .routine-timeline-content summary { font-size: 14px; padding: 8px 0; }
 
@@ -148,9 +152,52 @@
   border-radius: 50%;
   background: currentColor;
 }
-.week-strip button[aria-current] { box-shadow: inset 0 0 0 2px var(--color-primary); }
-.week-strip button[aria-pressed=true] { color: var(--primary-foreground); background: var(--color-primary); }
-.routine-week-panel summary { border-top: 1px solid var(--color-border); }
+.week-strip button[aria-current] strong { text-decoration: underline; text-underline-offset: 3px; }
+.week-strip button:focus-visible { outline-offset: -3px; }
+.week-strip button[aria-pressed=true] {
+  color: var(--selected-foreground);
+  background: var(--selected-background);
+  box-shadow: inset 0 -3px var(--color-primary);
+}
+.disclosure > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  list-style: none;
+  font-size: 14px;
+  color: var(--color-primary-dark);
+  min-height: 46px;
+  transition: background-color var(--transition-fast);
+}
+.disclosure > summary::-webkit-details-marker { display: none; }
+.disclosure > summary::after {
+  content: "";
+  margin-left: auto;
+  width: 8px;
+  height: 8px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+  transition: transform var(--transition-fast);
+}
+.disclosure[open] > summary::after { transform: rotate(225deg); }
+.disclosure > summary:hover { background: var(--color-hover); }
+.routine-week-panel summary { border-top: 1px solid var(--border-subtle); }
+.routine-day-panel .routine-section-header { background: var(--color-header); }
+.routine-day-panel h2 { font-size: 20px; }
+.routine-empty { font-size: 14px; padding: 16px 18px; }
+.routine-tools, .routine-rules-panel { border-top: 1px solid var(--color-border); }
+.routine-rules-panel .routine-section-header { border-bottom: none; padding-bottom: 8px; }
+.routine-rules-panel .routine-empty { padding-top: 4px; }
+.routine-rule-actions button { background: var(--color-header); }
+.routine-period-bar .icon-button { background: transparent; border-color: transparent; }
+.routine-period-bar .icon-button:hover { background: var(--color-hover); }
+.routine-week-controls { font-size: 14px; }
+@media (prefers-reduced-motion: no-preference) {
+  .app-sidebar, .preference-panel, .routine-day-panel, .planning section, .admin-area aside {
+    transition: width var(--motion), background-color var(--transition-fast), border-color var(--transition-fast);
+  }
+}
 .routine-summary { margin-block: 12px; }
 .routine-summary .routine-stat { background: none; border: none; box-shadow: none; padding: 8px; }
 .routine-timeline-item { padding-block: 16px; }

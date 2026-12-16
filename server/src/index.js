@@ -33,14 +33,19 @@ app.use(express.json({ limit: config.bodyLimit }))
 
 app.get('/api/health', async (_req, res) => {
   try {
-    await prisma.$queryRaw`SELECT 1` // ping: único SQL literal do sistema, sem parâmetros
+    await prisma.$queryRaw`SELECT 1`
     res.json({ status: 'ok' })
   } catch {
     res.status(503).json({ status: 'database_unavailable' })
   }
 })
 
-app.use('/api', dataRouter)
+app.use('/api', (req, res, next) => {
+  const origin = req.get('origin')
+  if (origin && ![config.authUrl,...config.trustedOrigins].includes(origin)) return res.sendStatus(403)
+  if (req.method === 'POST' && !req.is('application/json')) return res.sendStatus(415)
+  next()
+}, dataRouter)
 
 app.use('/api', (_req, res) => res.status(404).json({ error: { message: 'Rota não encontrada.' } }))
 
@@ -65,6 +70,8 @@ const start = async () => {
     process.exit(1)
   }
   console.log(`[db] conectado a ${config.databaseLabel}`)
+  const [role] = await prisma.$queryRaw`SELECT rolsuper OR rolbypassrls AS bypass FROM pg_roles WHERE rolname=current_user`
+  if (!role || role.bypass) throw new Error('A API exige um papel PostgreSQL sem SUPERUSER nem BYPASSRLS.')
   if (config.autoMigrate) await runMigrations()
 
   const server = app.listen(config.port, config.host, () => {

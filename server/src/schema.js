@@ -4,7 +4,7 @@
 // do model no schema.prisma.
 //
 // owner: coluna que identifica o dono da linha. A API força essa coluna em todas as operações
-// — é o que substitui o RLS do Supabase.
+// com base na identidade autenticada.
 // readGlobal: linhas com owner NULL são legíveis por todos (feriados globais).
 //
 // Tipos: uuid | text | bool | int | int[] | date | time | timestamp | json
@@ -46,4 +46,18 @@ export const TABLES = {
     id: 'uuid', routine_rule_id: 'uuid', user_id: 'uuid', occurrence_date: 'date', action: 'text',
     overridden_title: 'text', overridden_start_time: 'time', overridden_end_time: 'time', notes: 'text', ...stamps,
   }),
+
+  planner_items: table('user_id', {
+    id:'uuid', user_id:'uuid', kind:'text', title:'text', body:'text', category_id:'uuid',
+    linked_id:'uuid', color:'text', status:'text', priority:'int', starts:'date', due:'date',
+    at_time:'time', weekdays:'int[]', weekly:'int', target:'number', progress:'number', unit:'text',
+    pinned:'bool', checklist:'json', created_at:'timestamp', completed_at:'timestamp', running_since:'timestamp',
+  }, { operations: ['select','insert','update','delete'] }),
+  habit_entries: table('user_id', { user_id:'uuid', habit_id:'uuid', day:'date' },
+    { operations: ['select','insert','delete'] }),
+  account_options: table('user_id', { user_id:'uuid', reminders:'bool', seen:'text[]' },
+    { operations: ['select','upsert'] }),
+  requests: table('user_id', {
+    id:'uuid', user_id:'uuid', body:'text', category:'text', created_at:'timestamp', status:'text',
+  }, { operations: ['select'] }),
 }

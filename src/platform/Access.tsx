@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { useAuth } from '@/app/providers/AuthProvider'
-import { supabase } from '@/lib/supabase'
+import { db } from '@/lib/api'
 import './platform.css'
 
 type Access = {
@@ -28,7 +28,7 @@ export function AccessProvider({ children }: { children: ReactNode }) {
     let revision = 0
     const check = async () => {
       const request = ++revision
-      const { data, error } = await supabase.rpc('agenda_access')
+      const { data, error } = await db.rpc('agenda_access')
       if (!active || request !== revision) return
       setAccess({ id, data: error || !data ? restricted : { ...data, available: true } })
     }

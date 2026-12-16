@@ -83,10 +83,10 @@ export const RecurrenceConfig = ({
                 placeholder="dd/mm/aa"
                 value={startDate}
                 onChange={(e) => handleStartDateChange(e.target.value)}
-                className={`input input-sm w-full${isValidDateInput(startDate) ? '' : ' border-red-500'}`}
+                className={`input input-sm w-full${isValidDateInput(startDate) ? '' : ' input-error'}`}
                 aria-invalid={!isValidDateInput(startDate)}
               />
-              {!isValidDateInput(startDate) && <p role="alert" className="text-sm text-red-600">Use o formato dd/mm/aa.</p>}
+              {!isValidDateInput(startDate) && <p role="alert" className="text-sm text-error">Use o formato dd/mm/aa.</p>}
             </div>
 
             {onEndDate && (
@@ -98,10 +98,10 @@ export const RecurrenceConfig = ({
                   placeholder="dd/mm/aa"
                   value={endDate}
                   onChange={(e) => handleEndDateChange(e.target.value)}
-                  className={`input input-sm w-full${!endDate || isValidDateInput(endDate) ? '' : ' border-red-500'}`}
+                  className={`input input-sm w-full${!endDate || isValidDateInput(endDate) ? '' : ' input-error'}`}
                   aria-invalid={Boolean(endDate) && !isValidDateInput(endDate)}
                 />
-                {endDate && !isValidDateInput(endDate) && <p role="alert" className="text-sm text-red-600">Use o formato dd/mm/aa.</p>}
+                {endDate && !isValidDateInput(endDate) && <p role="alert" className="text-sm text-error">Use o formato dd/mm/aa.</p>}
               </div>
             )}
           </>

@@ -4,7 +4,7 @@ import { startOfWeek,startOfMonth,addMonths,addDays } from 'date-fns'
 import { dateToLocalISO as iso } from '@/lib/routines'
 import { useCalendar } from '@/app/providers/CalendarProvider'
 import { useAccess } from './Access'
-import { supabase } from '@/lib/supabase'
+import { db } from '@/lib/api'
 import { dayLabel,late,scheduled,today,useItems } from './planner'
 import { formatClock } from '@/lib/timeFormat'
 import { soon } from './AgendaExtras'
@@ -23,7 +23,7 @@ export function Reports(){
     let active=true
     setResult(undefined)
     setFailed(false)
-    void supabase.rpc('agenda_report',{from_day:from,until_day:until,tz:Intl.DateTimeFormat().resolvedOptions().timeZone}).then(({data,error})=>{
+    void db.rpc('agenda_report',{from_day:from,until_day:until,tz:Intl.DateTimeFormat().resolvedOptions().timeZone}).then(({data,error})=>{
       if(active){setFailed(!!error);setResult(data)}
     })
     return ()=>{active=false}
@@ -57,7 +57,7 @@ export function Search(){
     setMessage('')
     if(!term.trim())return
     const task=setTimeout(async()=>{
-      const {data,error}=await supabase.rpc('agenda_search',{term:term.trim()})
+      const {data,error}=await db.rpc('agenda_search',{term:term.trim()})
       if(active){
         setRows(data??[])
         setMessage(error?'Busca indisponível.':!data.length?'Nenhum resultado.':'')
@@ -80,8 +80,8 @@ export function Notifications(){
   const [prefs,setPrefs]=useState<{seen:string[],reminders:boolean}>()
   const [error,setError]=useState('')
   useEffect(()=>{
-    void Promise.all([supabase.from('account_options').select('reminders,seen').maybeSingle(),
-      supabase.from('bulletins').select('*').order('published_at',{ascending:false})]).then(([a,b])=>{
+    void Promise.all([db.from('account_options').select('reminders,seen').maybeSingle(),
+      db.from('bulletins').select('*').order('published_at',{ascending:false})]).then(([a,b])=>{
         if(a.error||b.error)setError('Não foi possível carregar os avisos.')
         else{setPrefs(a.data??{reminders:true,seen:[]});setPosts(b.data)}
       })
@@ -101,7 +101,7 @@ export function Notifications(){
   }
   async function update(seen:string[],reminders:boolean){
     const next={seen:[...new Set(seen)].slice(-5000),reminders}
-    const {error}=await supabase.from('account_options').upsert(next)
+    const {error}=await db.from('account_options').upsert(next)
     if(error)setError('Falha ao atualizar preferências.')
     else{setPrefs(next);setError('')}
   }

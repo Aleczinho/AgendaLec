@@ -3,7 +3,7 @@ import Messages from './Messages'
 import { useEffect, useState } from 'react'
 import { Link, NavLink, useParams } from 'react-router-dom'
 import { ShieldCheck, ArrowLeft } from 'lucide-react'
-import { supabase } from '@/lib/supabase'
+import { db } from '@/lib/api'
 import { useAuth } from '@/app/providers/AuthProvider'
 import { useAccess } from './Access'
 
@@ -68,7 +68,7 @@ function ConsoleSection({ section }: { section: keyof typeof sections }) {
     setData(undefined)
     setError('')
     const timer = setTimeout(async () => {
-      const result = await supabase.rpc('agenda_console', {
+      const result = await db.rpc('agenda_console', {
         section: section === 'system' ? 'metrics' : section === 'users' ? sort : section, page_no: page, query_text: query, filter_by: filter,
       })
       if (!active) return
@@ -87,10 +87,10 @@ function ConsoleSection({ section }: { section: keyof typeof sections }) {
     setBusy(true)
     setMessage('')
     const result = operation === 'revoke'
-      ? await supabase.rpc('agenda_revoke',{target_id:target,justification})
+      ? await db.rpc('agenda_revoke',{target_id:target,justification})
       : operation === 'enable' || operation === 'disable'
-      ? await supabase.rpc('agenda_switch',{ feature:target, turn_on:operation === 'enable', justification })
-      : await supabase.rpc('agenda_manage',{ target_id:target, operation, justification })
+      ? await db.rpc('agenda_switch',{ feature:target, turn_on:operation === 'enable', justification })
+      : await db.rpc('agenda_manage',{ target_id:target, operation, justification })
     setBusy(false)
     if (result.error) setError('Operação recusada. Verifique as permissões e a proteção do último gestor.')
     else {

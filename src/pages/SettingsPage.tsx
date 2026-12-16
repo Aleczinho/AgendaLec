@@ -1,7 +1,8 @@
+import { patchPreferences } from '@/services/preferences'
 import { useEffect, useState } from 'react'
 import { isPalette, isTheme, palettes, themes, useTheme, type AccentPalette, type Theme } from '@/app/providers/ThemeProvider'
 import { useCalendar } from '@/app/providers/CalendarProvider'
-import { supabase } from '@/lib/supabase'
+import { db } from '@/lib/api'
 import { formatTimeValue } from '@/lib/timeFormat'
 import { BookOpen, Briefcase, CalendarDays, Check, Monitor, Moon, Sun } from 'lucide-react'
 
@@ -19,7 +20,7 @@ type Preferences = {
 }
 
 export const SettingsPage = ({ userId }: SettingsPageProps) => {
-  const { prefersDark, theme, setTheme, accentPalette, setAccentPalette } = useTheme()
+  const { theme, setTheme, accentPalette, setAccentPalette } = useTheme()
   const {
     setWeekStartsOn,
     setTimeFormat: setCalendarTimeFormat,
@@ -38,12 +39,11 @@ export const SettingsPage = ({ userId }: SettingsPageProps) => {
   const [failed, setFailed] = useState(false)
   const draft = [selectedTheme, selectedPalette, firstDayOfWeek, timeFormat, calendarView].join('/')
   const dirty = baseline && draft !== baseline
-  const dark = selectedTheme === 'escuro' || (selectedTheme === 'automatico' && prefersDark)
 
   useEffect(() => {
     let active = true
     const loadSettings = async () => {
-      const { data, error } = await supabase
+      const { data, error } = await db
         .from('profiles')
         .select('preferences')
         .eq('id', userId)
@@ -77,25 +77,13 @@ export const SettingsPage = ({ userId }: SettingsPageProps) => {
     setMessage('')
 
     try {
-      const { data: profile, error: readError } = await supabase
-        .from('profiles')
-        .select('preferences')
-        .eq('id', userId)
-        .maybeSingle()
-      if (readError) throw readError
-
-      const preferences = {
-        ...((profile?.preferences ?? {}) as Preferences),
+      await patchPreferences(userId, () => ({
         theme: selectedTheme,
         accentPalette: selectedPalette,
         firstDayOfWeek,
         timeFormat,
         calendarView,
-      }
-      const { error } = await supabase
-        .from('profiles')
-        .upsert({ id: userId, preferences }, { onConflict: 'id' })
-      if (error) throw error
+      }))
 
       setTheme(selectedTheme)
       setAccentPalette(selectedPalette)
@@ -125,7 +113,7 @@ export const SettingsPage = ({ userId }: SettingsPageProps) => {
           <section className="preference-panel">
             <h2>Aparência</h2>
             <fieldset>
-              <legend>Tema</legend>
+              <legend>Luminosidade</legend>
               <div className="theme-options">
                 {(['claro', 'escuro', 'automatico'] as const).map(mode => {
                   const Icon = mode === 'claro' ? Sun : mode === 'escuro' ? Moon : Monitor
@@ -139,12 +127,12 @@ export const SettingsPage = ({ userId }: SettingsPageProps) => {
               </div>
             </fieldset>
             <fieldset>
-              <legend>Cor principal</legend>
+              <legend>Identidade cromática · Cor principal</legend>
               <div className="palette-options">
                 {(Object.keys(palettes) as AccentPalette[]).map(id => (
                   <label key={id}>
                     <input type="radio" name="palette" value={id} checked={selectedPalette === id} onChange={() => setSelectedPalette(id)} />
-                    <span className={dark ? 'dark' : 'light'} data-palette={id}>{selectedPalette === id && <Check size={16} />}</span>
+                    <span data-theme={selectedTheme} data-palette={id}>{selectedPalette === id && <Check size={16} />}</span>
                     {palettes[id]}
                   </label>
                 ))}
@@ -153,16 +141,20 @@ export const SettingsPage = ({ userId }: SettingsPageProps) => {
           </section>
           <div className="theme-preview-wrapper">
             <p>Prévia · {palettes[selectedPalette]}</p>
-            <div className={`theme-preview ${dark ? 'dark' : 'light'}`} data-palette={selectedPalette}>
+            <div className="theme-preview" data-theme={selectedTheme} data-palette={selectedPalette}>
               <div className="preview-brand"><CalendarDays size={18} /> AgendaLec</div>
               <small>{new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })}</small>
               <h2>Seu dia, no seu ritmo.</h2>
               <div className="preview-day">
-                <strong>Hoje</strong>
+                <strong className="preview-selected">✓ Hoje</strong>
                 <div><time>{formatTimeValue('07:00', timeFormat)}</time><span>Estudos<small>Até {formatTimeValue('11:50', timeFormat)}</small></span><BookOpen size={16} /></div>
                 <div><time>{formatTimeValue('13:00', timeFormat)}</time><span>Estágio<small>Compromisso fixo</small></span><Briefcase size={16} /></div>
               </div>
-              <div className="preview-accent">+ Novo compromisso</div>
+              <input aria-label="Exemplo de campo" className="input" readOnly tabIndex={-1} value="Reunião da equipe" />
+              <div className="preview-actions">
+                <span className="btn btn-secondary">Cancelar</span>
+                <span className="btn btn-primary">+ Novo compromisso</span>
+              </div>
             </div>
             <small>Exemplo ilustrativo. As alterações só serão aplicadas ao salvar.</small>
           </div>

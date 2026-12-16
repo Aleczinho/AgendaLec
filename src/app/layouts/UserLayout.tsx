@@ -1,4 +1,5 @@
-import { NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { Activity } from 'lucide-react'
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useState, useEffect } from 'react'
 import { CalendarDays, CalendarClock, LayoutDashboard, LogOut, PanelLeft, Settings, ListChecks, Menu, Plus, Search, ShieldCheck, User, Bell, Repeat, Target, Timer, Notebook, ChartColumn, MessageSquare } from 'lucide-react'
 import { useAuth } from '@/app/providers/AuthProvider'
@@ -8,11 +9,11 @@ import { useAccess } from '@/platform/Access'
 
 const primary = [
   { to: '/overview', label: 'Visão geral', icon: LayoutDashboard },
-  { to: '/flow', label: 'Flow do dia', icon: Activity },
   { to: '/calendar', label: 'Calendário', icon: CalendarDays },
   { to: '/tasks', label: 'Tarefas', icon: ListChecks },
 ]
 const extra = [
+  { to: '/flow', label: 'Flow do dia', icon: Activity },
   { to: '/routine', label: 'Rotina', icon: CalendarClock },
   { to: '/habits', label: 'Hábitos', icon: Repeat },
   { to: '/goals', label: 'Metas', icon: Target },
@@ -31,12 +32,39 @@ const UserLayout = () => {
   const [logoutError, setLogoutError] = useState('')
   const [collapsed, setCollapsed] = useState(false)
   const {available,role,flags}=useAccess()
-  const [menu,setMenu]=useState<'more'|'create'|null>(null)
+  const [menu,setMenu]=useState<'more'|'tools'|'create'|null>(null)
   const secondary=extra.filter(entry=>available?flags[entry.to.slice(1)]!==false:['/routine','/settings'].includes(entry.to))
   if(role==='ADMIN') secondary.push({to:'/admin',label:'Administração',icon:ShieldCheck})
-  const navigation=[...primary.filter(entry=>available||entry.to!=='/tasks'),...secondary]
+  const { pathname } = useLocation()
+  const [tip, setTip] = useState<{ label: string; top: number }>()
+  const showTip = (target: EventTarget) => {
+    if (!collapsed && !window.matchMedia('(min-width: 768px) and (max-width: 1023px)').matches) return
+    const link = target instanceof Element && target.closest<HTMLElement>('.sidebar-link')
+    const label = link && link.getAttribute('aria-label')
+    setTip(label ? { label, top: link.getBoundingClientRect().top } : undefined)
+  }
+  const accountRoutes = ['/notifications', '/profile', '/settings', '/admin']
+  const accountLinks = secondary.filter(item => accountRoutes.includes(item.to))
+  const tools = secondary.filter(item => item.to !== '/routine' && !accountRoutes.includes(item.to))
+  const navigation = [
+    ...primary.filter(entry => available || entry.to !== '/tasks'),
+    ...secondary.filter(item => item.to === '/routine'),
+  ]
+  const renderLink = ({ to, label, icon: Icon }: typeof primary[number]) => (
+    <NavLink
+      to={to}
+      key={to}
+      end={to === '/calendar'}
+      aria-label={label}
+      className={({ isActive }) => `sidebar-link${available && secondary.some(item=>item.to===to)?' secondary':''}${isActive ? ' is-active' : ''}`}
+    >
+      <Icon size={19} strokeWidth={1.8} />
+      <span>{label}</span>
+    </NavLink>
+  )
   useEffect(()=>{
     const onKey=(e:KeyboardEvent)=>{
+      if (e.key === 'Escape') setTip(undefined)
       if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'&&flags.search&&!document.querySelector('dialog[open]')){
         e.preventDefault()
         navigate('/search')
@@ -58,32 +86,27 @@ const UserLayout = () => {
 
   return (
     <div className={collapsed ? 'app-shell compact' : 'app-shell'}>
-      <aside className="app-sidebar">
+      <aside className="app-sidebar" onScroll={() => setTip(undefined)}>
         <NavLink to="/calendar" className="brand-lockup desktop-brand" aria-label="AgendaLec">
           <span className="brand-mark"><CalendarDays size={19} /></span>
           <span>Agenda<span className="brand-accent">Lec</span></span>
         </NavLink>
 
-        <button className="icon-button collapse" aria-expanded={!collapsed} title={collapsed ? 'Expandir menu' : 'Recolher menu'} onClick={() => setCollapsed(!collapsed)}>
+        <button className="icon-button collapse" aria-expanded={!collapsed} title={collapsed ? 'Expandir menu' : 'Recolher menu'} onClick={() => { setTip(undefined); setCollapsed(!collapsed) }}>
           <PanelLeft size={19} />
         </button>
-        <nav className={available?'sidebar-navigation platform-nav':'sidebar-navigation'} aria-label="Navegação principal">
-          {available&&<button className="sidebar-link desktop-tool" onClick={()=>setMenu('create')} title="Criar"><Plus size={19}/><span>Criar</span></button>}
-          {flags.search&&<NavLink className="sidebar-link desktop-tool" to="/search" title="Buscar"><Search size={19}/><span>Buscar · Ctrl K</span></NavLink>}
-          {navigation.map(({ to, label, icon: Icon }) => (
-            <NavLink
-              to={to}
-              key={to}
-              end={to === '/calendar'}
-              title={label}
-              aria-label={label}
-              className={({ isActive }) => `sidebar-link${available && secondary.some(item=>item.to===to)?' secondary':''}${isActive ? ' is-active' : ''}`}
-            >
-              <Icon size={19} strokeWidth={1.8} />
-              <span>{label}</span>
-            </NavLink>
-          ))}
-          {available&&<button className="sidebar-link more" onClick={()=>setMenu('more')}><Menu size={19}/><span>Mais</span></button>}
+        <nav className={available?'sidebar-navigation platform-nav':'sidebar-navigation'} aria-label="Navegação principal"
+          onPointerOver={e => showTip(e.target)} onPointerLeave={() => setTip(undefined)}
+          onFocus={e => showTip(e.target)} onBlur={() => setTip(undefined)}>
+          {available&&<button className="sidebar-link desktop-tool" onClick={()=>setMenu('create')} aria-label="Criar"><Plus size={19}/><span>Criar</span></button>}
+          {flags.search&&<NavLink className="sidebar-link desktop-tool" to="/search" aria-label="Buscar"><Search size={19}/><span>Buscar · Ctrl K</span></NavLink>}
+          {navigation.map(renderLink)}
+          {tools.length > 0 && <button aria-label="Produtividade e feedback" aria-haspopup="dialog"
+            className={`sidebar-link desktop-tool group-menu${tools.some(item => item.to === pathname) ? ' is-active' : ''}`}
+            onClick={() => setMenu('tools')}><Menu size={19}/><span>Produtividade</span></button>}
+
+          {accountLinks.map(renderLink)}
+          {available&&<button aria-haspopup="dialog" className={`sidebar-link more${secondary.some(item => item.to === pathname) ? ' is-active' : ''}`} onClick={()=>setMenu('more')}><Menu size={19}/><span>Mais</span></button>}
         </nav>
 
         <div className="sidebar-account">
@@ -98,16 +121,8 @@ const UserLayout = () => {
             <LogOut size={18} />
           </button>
         </div>
+        {tip && <span aria-hidden="true" className="rail-tip" style={{top:tip.top}}>{tip.label}</span>}
       </aside>
-
-      <nav className="mobile-bottom-nav" aria-label="Navegação rápida">
-        {navigation.map(({ to, label, icon: Icon }) => (
-          <NavLink to={to} key={to} onClick={closeMenu} className={({ isActive }) => `mobile-bottom-link${isActive ? ' is-active' : ''}`}>
-            <Icon size={19} strokeWidth={1.9} />
-            <span>{label === 'Flow do dia' ? 'Flow' : label === 'Visão geral' ? 'Início' : label === 'Calendário' ? 'Agenda' : label === 'Configurações' ? 'Ajustes' : label}</span>
-          </NavLink>
-        ))}
-      </nav>
 
       <main className="app-main">
         <div className="mobile-topbar">
@@ -119,10 +134,10 @@ const UserLayout = () => {
           </div>
         </div>
         {menu&&<Dialog titleId="menu-title" onClose={()=>setMenu(null)}>
-          <div className="event-form-card">
-            <div className="tools"><h2 id="menu-title">{menu==='more'?'Mais':'Criar'}</h2>
+          <div className="event-form-card destination-menu">
+            <div className="tools"><h2 id="menu-title">{menu === 'tools' ? 'Produtividade' : menu === 'more' ? 'Mais' : 'Criar'}</h2>
               <button className="btn btn-secondary" onClick={()=>setMenu(null)}>Fechar</button></div>
-            {(menu==='more'?secondary:[
+            {(menu === 'tools' ? tools : menu === 'more' ? secondary : [
               {to:'/calendar?new=event',label:'Compromisso',icon:CalendarDays},
               {to:'/tasks?edit=new',label:'Tarefa',icon:ListChecks},
               {to:'/routine?new=rule',label:'Rotina',icon:CalendarClock},

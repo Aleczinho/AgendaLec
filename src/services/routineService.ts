@@ -1,3 +1,4 @@
+import { patchPreferences } from '@/services/preferences'
 import { db } from '@/lib/api'
 import { initialNovemberHolidays, initialRoutineRules } from '@/lib/routineSeed'
 
@@ -18,7 +19,7 @@ export const initializeHolidaysForUser = async (userId: string) => {
 }
 
 export const initializeRoutineForUser = async (userId: string) => {
-  const keys = initialRoutineRules.map(rule => rule.seed_key).filter((key): key is string => key !== null)
+  const keys = initialRoutineRules.map((rule: { seed_key: string | null }) => rule.seed_key).filter((key): key is string => key !== null)
   const { data: existingRules, error: existingError } = await db
     .from('routine_rules')
     .select('seed_key')
@@ -26,7 +27,7 @@ export const initializeRoutineForUser = async (userId: string) => {
     .in('seed_key', keys)
   if (existingError) throw existingError
 
-  const existingKeys = new Set(((existingRules ?? []) as { seed_key: string | null }[]).map(rule => rule.seed_key))
+  const existingKeys = new Set((existingRules ?? []).map((rule: { seed_key: string | null }) => rule.seed_key))
   const missingRules = initialRoutineRules
     .filter(rule => rule.seed_key && !existingKeys.has(rule.seed_key))
     .map(rule => ({ ...rule, user_id: userId }))
@@ -40,24 +41,11 @@ export const initializeRoutineForUser = async (userId: string) => {
 
   const holidayCount = await initializeHolidaysForUser(userId)
 
-  const { data: profile, error: profileError } = await db
-    .from('profiles')
-    .select('preferences')
-    .eq('id', userId)
-    .maybeSingle()
-  if (profileError) throw profileError
-
-  const preferences = (profile?.preferences ?? {}) as Record<string, unknown>
-  const nextPreferences = {
-    ...preferences,
+  await patchPreferences(userId, preferences => ({
     calendarReferenceMonth: preferences.calendarReferenceMonth ?? 11,
     calendarReferenceYear: preferences.calendarReferenceYear ?? 2026,
     calendarReferenceDay: preferences.calendarReferenceDay ?? 1,
-  }
-  const { error: preferenceError } = await db
-    .from('profiles')
-    .upsert({ id: userId, preferences: nextPreferences }, { onConflict: 'id' })
-  if (preferenceError) throw preferenceError
+  }))
 
   return { insertedRules: missingRules.length, holidays: holidayCount }
 }

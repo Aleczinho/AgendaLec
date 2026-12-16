@@ -41,7 +41,6 @@
 .routine-page,
 .dashboard-page {
   width: 100%;
-  min-width: 0;
 }
 
 .routine-heading {
@@ -61,15 +60,11 @@
   align-items: center;
   justify-content: space-between;
   gap: 15px;
-  margin-bottom: 16px;
-  padding: 11px 14px;
-  border: 1px solid var(--color-border);
-  border-radius: 12px;
-  background: var(--color-surface);
+  margin-bottom: 8px;
 }
 
 .routine-month-controls h2 {
-  min-width: 165px;
+  min-width: 135px;
   font-size: 15px;
   font-weight: 700;
   text-align: center;
@@ -123,9 +118,7 @@
 
 .routine-week-panel,
 .routine-day-panel,
-.routine-situations-panel,
-.routine-rules-panel,
-.routine-copy-panel {
+.routine-situations-panel {
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   background: var(--color-surface);
@@ -265,7 +258,7 @@
 
 .routine-timeline-item {
   display: grid;
-  grid-template-columns: minmax(135px, 0.5fr) minmax(0, 1fr);
+  grid-template-columns: minmax(135px, 0.22fr) minmax(0, 1fr);
   gap: 12px;
   padding: 11px 0;
   border-top: 1px solid var(--color-border);
@@ -296,7 +289,7 @@
 }
 
 .routine-item-title strong {
-  font-size: 12px;
+  font-size: 15px;
 }
 
 .routine-timeline-content > p {
@@ -337,10 +330,10 @@
   color: var(--color-text-secondary);
 }
 
-.routine-type-tag.type-optional,
+.routine-type-tag.type-optional { background: var(--warning-bg); color: var(--color-warning); }
 .routine-type-tag.type-specific {
-  background: color-mix(in srgb, var(--color-orange) 14%, var(--color-surface));
-  color: var(--color-warning);
+  background: var(--info-bg);
+  color: var(--color-info);
 }
 
 .routine-approximate-tag {
@@ -458,7 +451,7 @@
 }
 
 .routine-rule-card.is-paused {
-  opacity: 0.58;
+  color: var(--color-text-secondary);
 }
 
 .routine-rule-main {
@@ -468,10 +461,7 @@
 }
 
 .routine-rule-main strong {
-  overflow: hidden;
-  font-size: 12px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-size: 14px;
 }
 
 .routine-rule-main span,
@@ -487,8 +477,8 @@
 
 .routine-rule-actions button {
   display: grid;
-  width: 31px;
-  height: 31px;
+  width: 44px;
+  height: 44px;
   place-items: center;
   border-radius: 7px;
   background: var(--color-surface-subtle);
@@ -503,7 +493,8 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  margin-top: 15px;
+  background: var(--color-header);
+  border-radius: var(--radius-md);
   padding: 14px 16px;
 }
 
@@ -511,12 +502,7 @@
   flex: 1;
 }
 
-.routine-copy-panel h2 {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 12px;
-}
+
 
 .routine-copy-panel p {
   margin-top: 3px;
@@ -538,11 +524,11 @@
 .routine-form select,
 .routine-form textarea {
   width: 100%;
-  min-height: 38px;
-  padding: 8px 34px 8px 10px;
-  border: 1px solid var(--color-border);
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 1px solid var(--control-border);
   border-radius: 8px;
-  background-color: var(--color-surface);
+  background: var(--field-bg);
   color: var(--color-text-primary);
   font-size: 12px;
 }
@@ -655,8 +641,8 @@
   overflow: hidden;
   padding: clamp(32px, 5vw, 72px);
   background:
-    linear-gradient(148deg, color-mix(in srgb, var(--color-primary) 48%, #342014), #35251e);
-  color: #fffcf8;
+    linear-gradient(148deg, var(--promo-start), var(--ink));
+  color: var(--promo-text);
 }
 
 .auth-promo::after {
@@ -690,7 +676,7 @@
 
 .auth-brand > span:last-child {
   margin-left: -8px;
-  color: #fff2df;
+  color: var(--promo-text);
 }
 
 .auth-promo-copy {
@@ -703,7 +689,7 @@
 
 .auth-kicker {
   margin-bottom: 16px;
-  color: #fff2df;
+  color: var(--promo-text);
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 1px;
@@ -721,7 +707,7 @@
 .auth-promo-copy > p:last-child {
   max-width: 410px;
   margin-top: 20px;
-  color: #fff2df;
+  color: var(--promo-text);
   font-size: 15px;
   line-height: 1.75;
 }
@@ -731,7 +717,7 @@
   z-index: 1;
   display: grid;
   gap: 13px;
-  color: #fff2df;
+  color: var(--promo-text);
   font-size: 14px;
 }
 
@@ -743,7 +729,7 @@
 
 .auth-promo-foot {
   margin-top: 36px;
-  color: #fff2df;
+  color: var(--promo-text);
   font-size: 12px;
 }
 
@@ -804,6 +790,38 @@
 .auth-field input {
   min-height: 45px;
 }
+
+.password-strength {
+  font-size: 12px;
+  color: var(--color-text-secondary);
+  line-height: 1.5;
+}
+
+.strength-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 3px;
+  color: var(--color-error);
+}
+
+.strength-row[data-level="2"] { color: var(--color-warning); }
+.strength-row[data-level="3"] { color: var(--color-success); }
+
+.strength-track {
+  flex: 1;
+  display: flex;
+  gap: 4px;
+}
+
+.strength-track span {
+  flex: 1;
+  height: 5px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--color-text-secondary) 20%, transparent);
+}
+
+.strength-track .filled { background: currentColor; }
 
 .auth-submit {
   width: 100%;
@@ -928,8 +946,8 @@
 }
 
 .sidebar-link.is-active {
-  background: var(--color-primary-soft);
-  color: var(--color-primary);
+  background: var(--selected-background);
+  color: var(--selected-foreground);
   font-weight: 650;
 }
 
@@ -1005,10 +1023,6 @@
   line-height: 1.25;
 }
 
-.page-heading > div {
-  min-width: 0;
-}
-
 .eyebrow {
   color: var(--color-primary);
   font-size: 12px;
@@ -1050,21 +1064,22 @@
   background: var(--color-primary-dark);
 }
 
+.btn-primary:active:not(:disabled) { background: var(--primary-active); }
 .btn-secondary {
   border-color: var(--color-border);
-  background: var(--color-surface);
+  background: var(--color-surface-subtle);
   color: var(--color-text-primary);
 }
-
-.btn-secondary:hover:not(:disabled) {
-  border-color: var(--color-primary);
-  color: var(--color-primary);
+.btn-outline { border-color: var(--control-border); }
+.btn-ghost { color: var(--color-text-secondary); }
+.btn:is(.btn-secondary,.btn-outline,.btn-ghost):hover:not(:disabled) {
+  background: var(--color-hover);
+  color: var(--selected-foreground);
 }
-
-.btn-ghost {
-  background: transparent;
-  color: var(--color-text-secondary);
-}
+.btn-danger { background: var(--color-error); color: var(--primary-foreground); }
+.btn-danger:hover:not(:disabled) { background: color-mix(in srgb, var(--color-error) 80%, var(--color-text-primary)); }
+.btn-sm { padding-inline: 10px; font-size: 13px; }
+.btn-lg { min-height: 50px; font-size: 16px; }
 
 .icon-button {
   display: inline-grid;
@@ -1074,12 +1089,13 @@
   place-items: center;
   border: 1px solid var(--color-border);
   border-radius: 9px;
-  background: var(--color-surface);
+  background: var(--color-surface-subtle);
   color: var(--color-text-secondary);
   transition: background var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast);
 }
 
 .icon-button:hover {
+  background: var(--color-hover);
   border-color: var(--color-primary);
   color: var(--color-primary);
 }
@@ -1091,8 +1107,6 @@
 
 .calendar-panel,
 .card {
-  min-width: 0;
-  max-width: 100%;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   background: var(--color-surface);
@@ -1107,20 +1121,18 @@
 .calendars-page,
 .agenda-page {
   width: 100%;
-  min-width: 0;
 }
 
 .settings-layout {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: start;
   gap: 20px;
 }
 
 .settings-layout .card {
   display: grid;
-  min-width: 0;
-  gap: 14px;
+  gap: 16px;
 }
 
 .settings-layout .card h2,
@@ -1132,60 +1144,15 @@
   text-transform: uppercase;
 }
 
-.settings-layout .card label:not(.settings-checkbox-label) {
+.settings-layout .card label {
   display: grid;
-  min-width: 0;
   gap: 6px;
   color: var(--color-text-secondary);
   font-size: 12px;
 }
 
-.settings-layout .card > * {
-  min-width: 0;
-}
-
-.settings-layout .card > h2,
-.settings-layout .card > p {
-  margin: 0;
-}
-
-.settings-layout .card p {
-  overflow-wrap: anywhere;
-}
-
-.settings-layout .card .settings-checkbox-label {
-  display: flex;
-  align-items: flex-start;
-  gap: 9px;
-  color: var(--color-text-secondary);
-  font-size: 12px;
-  line-height: 1.45;
-}
-
-.settings-checkbox-label input[type="checkbox"] {
-  width: 16px;
-  height: 16px;
-  flex: 0 0 auto;
-  margin: 1px 0 0;
-  accent-color: var(--color-primary);
-}
-
-.settings-date-range {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
-  gap: 12px;
-}
-
-.settings-feedback {
-  margin: 0 0 16px;
-  overflow-wrap: anywhere;
-}
-
-.settings-save-status {
-  margin: 16px 0 0;
-  color: var(--color-success);
-  font-size: 12px;
-  text-align: right;
+.settings-page > .btn {
+  margin-top: 20px;
 }
 
 .calendar-settings-form {
@@ -1313,6 +1280,7 @@
 }
 
 .calendar-toolbar {
+  background: var(--color-header);
   display: flex;
   min-height: 79px;
   align-items: center;
@@ -1345,11 +1313,11 @@
 
 .calendar-filter select {
   min-width: 150px;
-  min-height: 38px;
-  padding: 0 34px 0 11px;
-  border: 1px solid var(--color-border);
+  min-height: 44px;
+  padding: 0 30px 0 11px;
+  border: 1px solid var(--control-border);
   border-radius: 9px;
-  background-color: var(--color-surface);
+  background: var(--field-bg);
   color: var(--color-text-secondary);
   font-size: 12px;
 }
@@ -1373,6 +1341,7 @@
 }
 
 .calendar-view-option.is-active {
+  border-bottom: 2px solid var(--color-primary);
   background: var(--color-surface);
   box-shadow: var(--shadow-sm);
   color: var(--color-primary);
@@ -1543,8 +1512,6 @@
 }
 
 .week-day {
-  display: flex;
-  flex-direction: column;
   min-width: 0;
   min-height: 300px;
   border-right: 1px solid var(--color-border);
@@ -1581,7 +1548,6 @@
 
 .week-day-events {
   display: grid;
-  flex: 1;
   align-content: start;
   gap: 6px;
   min-height: 220px;
@@ -1614,12 +1580,6 @@
 }
 
 .week-add-event {
-  display: flex;
-  width: 100%;
-  min-height: 34px;
-  flex: 0 0 auto;
-  align-items: center;
-  margin-top: auto;
   padding: 7px 8px;
   background: transparent;
   color: var(--color-primary);
@@ -1713,7 +1673,7 @@
   font-size: 14px;
 }
 
-.event-modal::backdrop { background: rgb(32 23 15 / 48%); }
+.event-modal::backdrop { background: var(--color-overlay); }
 body:has(dialog[open]) { overflow: hidden; }
 
 .event-modal {
@@ -1724,7 +1684,7 @@ body:has(dialog[open]) { overflow: hidden; }
   width: min(100%, 700px);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
-  background: var(--color-surface);
+  background: var(--color-elevated);
   box-shadow: var(--shadow-lg);
 }
 
@@ -1787,13 +1747,11 @@ body:has(dialog[open]) { overflow: hidden; }
 .input,
 .select {
   width: 100%;
-  min-width: 0;
-  max-width: 100%;
-  min-height: 42px;
+  min-height: 44px;
   padding: 9px 11px;
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--control-border);
   border-radius: 9px;
-  background-color: var(--color-surface);
+  background: var(--field-bg);
   color: var(--color-text-primary);
   font-size: 14px;
 }
@@ -1809,7 +1767,7 @@ body:has(dialog[open]) { overflow: hidden; }
 .input:focus,
 .select:focus {
   border-color: var(--color-primary);
-  outline: 3px solid color-mix(in srgb, var(--color-primary) 15%, transparent);
+  outline: 2px solid var(--focus-ring);
 }
 
 .event-form-grid {
@@ -1910,8 +1868,6 @@ body:has(dialog[open]) { overflow: hidden; }
 .text-success { color: var(--color-success); }
 .text-warning { color: var(--color-warning); }
 .text-error { color: var(--color-error); }
-.text-red-600 { color: var(--color-error); }
-.text-green-700 { color: var(--color-success); }
 .bg-bg { background: var(--color-bg); }
 .bg-surface { background: var(--color-surface); }
 .bg-primary { background: var(--color-primary); }
@@ -1976,44 +1932,4 @@ body:has(dialog[open]) { overflow: hidden; }
 
 @media (min-width: 1024px) {
   .lg\:grid-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-
-.btn-danger {
-  border-color: var(--color-error);
-  background: transparent;
-  color: var(--color-error);
-}
-
-.btn-danger:hover:not(:disabled) {
-  background: var(--color-error);
-  color: #fff;
-}
-
-select,
-.select {
-  appearance: none;
-  -webkit-appearance: none;
-  background-image:
-    linear-gradient(45deg, transparent 50%, var(--color-text-secondary) 50%),
-    linear-gradient(135deg, var(--color-text-secondary) 50%, transparent 50%);
-  background-position:
-    calc(100% - 15px) 50%,
-    calc(100% - 10px) 50%;
-  background-repeat: no-repeat;
-  background-size: 5px 5px;
-}
-
-.calendar-filter select,
-.form-field select,
-.routine-copy-panel select,
-.routine-form select,
-.select {
-  padding-right: 34px;
-}
-
-.select-sm {
-  min-height: 38px;
-  padding-top: 7px;
-  padding-bottom: 7px;
-  font-size: 12px;
 }

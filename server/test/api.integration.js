@@ -69,3 +69,48 @@ describe('autenticação Better Auth (cookies HTTP-only)', opts, () => {
     assert.equal(allowed.status, 200, JSON.stringify(allowed.json))
   })
 })
+
+describe('Plataforma PostgreSQL', opts, () => {
+  const rpc = (user, name, args = {}) => call('/api/rpc/' + name, {cookie:user.cookie, body:{args}})
+  const query = (user, body) => call('/api/db', {cookie:user.cookie, body})
+  test('autorização, isolamento e alteração de cargos no banco de testes', async t => {
+    const owner = await register()
+    const other = await register()
+    const table = 'planner_items'
+    const title = randomUUID()
+    assert.equal((await rpc(owner,'agenda_access')).json.data.role, 'USER')
+    assert.equal((await rpc(other,'agenda_console',{section:'metrics'})).status,403)
+    assert.equal((await query(owner,{table,op:'insert',values:{kind:'notes',title,user_id:other.id}})).status,200)
+    assert.equal((await query(other,{table,op:'select'})).json.data.length,0)
+    assert.equal((await rpc(other,'agenda_search',{term:title})).json.data.length,0)
+    assert.equal((await rpc(owner,'agenda_search',{term:title})).json.data.length,1)
+    assert.equal((await query(other,{table:'requests',op:'insert',values:{}})).status,403)
+    assert.equal((await rpc(owner,'agenda_feedback',{topic:'Problema',message:'Mensagem sintética'})).status,200)
+    if (process.env.DB_NAME !== 'agendalec_test' || !/^http:\/\/127\.0\.0\.1:/.test(BASE)) return
+    const {prisma} = await import('../src/db.js')
+    t.after(() => prisma.$disconnect())
+    const [target] = await prisma.$queryRaw`SELECT current_database() AS name`
+    assert.equal(target.name,'agendalec_test')
+    const count = await prisma.$executeRaw`UPDATE agenda_private.accounts SET role='ADMIN', manage_roles=true, manage_settings=true
+      WHERE id=${other.id}::uuid AND id IN (SELECT id FROM users WHERE email=${other.email})`
+    assert.equal(count,1)
+    try {
+      assert.equal((await rpc(other,'agenda_console',{section:'users'})).status,200)
+      assert.equal((await rpc(other,'agenda_console',{section:'metrics'})).status,200)
+      assert.equal((await query(other,{table,op:'select'})).json.data.length,0)
+      assert.equal((await rpc(other,'agenda_search',{term:title})).json.data.length,0)
+      const manage = operation => rpc(other,'agenda_manage',{operation,target_id:owner.id,justification:'Teste integrado'})
+      assert.equal((await manage('promote')).status,200)
+      assert.equal((await rpc(owner,'agenda_manage',{operation:'promote',target_id:other.id,justification:'Teste integrado'})).status,403)
+      assert.equal((await manage('demote')).status,200)
+      assert.equal((await manage('suspend')).status,200)
+      assert.equal((await query(owner,{table,op:'select'})).status,403)
+      assert.equal((await manage('restore')).status,200)
+      assert.equal((await query(owner,{table,op:'select'})).json.data.length,1)
+      assert.equal((await rpc(other,'agenda_revoke',{target_id:owner.id,justification:'Teste de sessão'})).status,200)
+      assert.equal((await query(owner,{table,op:'select'})).status,403)
+    } finally {
+      await prisma.$executeRaw`UPDATE agenda_private.accounts SET role='USER',manage_roles=false,manage_settings=false WHERE id=${other.id}::uuid`
+    }
+  })
+})

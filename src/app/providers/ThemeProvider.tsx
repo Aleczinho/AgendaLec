@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useState } from 'react'
-import { supabase } from '@/lib/supabase'
+import { db } from '@/lib/api'
 import { useAuth } from './AuthProvider'
 
 export const themes = { claro: 'Claro', escuro: 'Escuro', automatico: 'Sistema' }
@@ -22,7 +22,6 @@ export const isTheme = (value: unknown): value is Theme =>
 const ThemeContext = createContext<{
   theme: Theme
   accentPalette: AccentPalette
-  prefersDark: boolean
   setTheme: (theme: Theme) => void
   setAccentPalette: (palette: AccentPalette) => void
 } | null>(null)
@@ -33,54 +32,44 @@ export const useTheme = () => {
   return context
 }
 
-const system = window.matchMedia('(prefers-color-scheme: dark)')
 const root = document.documentElement
 
 export const ThemeProvider = ({ children }: { children: React.ReactNode }) => {
   const { user } = useAuth()
   const [theme, setTheme] = useState<Theme>(() => isTheme(root.dataset.theme) ? root.dataset.theme : 'automatico')
   const [accentPalette, setAccentPalette] = useState<AccentPalette>(() => isPalette(root.dataset.palette) ? root.dataset.palette : 'areia')
-  const [prefersDark, setPrefersDark] = useState(system.matches)
   const [loaded, setLoaded] = useState<string>()
-
-  useEffect(() => {
-    const sync = () => setPrefersDark(system.matches)
-    system.addEventListener('change', sync)
-    return () => system.removeEventListener('change', sync)
-  }, [])
 
   const id = user?.id
   useEffect(() => {
     setLoaded(undefined)
     if (!id) return
     let active = true
-    void supabase.from('profiles').select('preferences').eq('id', id).maybeSingle()
-      .then(({ data }) => {
+    void db.from('profiles').select('preferences').eq('id', id).maybeSingle()
+      .then(({ data, error }) => {
         if (!active) return
         const prefs = data?.preferences
-        if (isTheme(prefs?.theme)) setTheme(prefs.theme)
-        if (isPalette(prefs?.accentPalette)) setAccentPalette(prefs.accentPalette)
+        if (!error) {
+          setTheme(isTheme(prefs?.theme) ? prefs.theme : 'automatico')
+          setAccentPalette(isPalette(prefs?.accentPalette) ? prefs.accentPalette : 'areia')
+        }
         setLoaded(id)
       })
     return () => { active = false }
   }, [id])
 
   useLayoutEffect(() => {
-    const dark = theme === 'escuro' || (theme === 'automatico' && prefersDark)
-    root.classList.toggle('dark', dark)
-    root.classList.toggle('light', !dark)
     root.dataset.palette = accentPalette
     root.dataset.theme = theme
-    root.style.removeProperty('background-color')
     if (!id || loaded !== id) return
     try {
       localStorage.setItem('agendalec_theme', theme)
       localStorage.setItem('agendalec_palette', accentPalette)
     } catch { /* O perfil continua disponível mesmo com armazenamento local bloqueado. */ }
-  }, [accentPalette, theme, prefersDark, id, loaded])
+  }, [accentPalette, theme, id, loaded])
 
   return (
-    <ThemeContext.Provider value={{ theme, setTheme, accentPalette, setAccentPalette, prefersDark }}>
+    <ThemeContext.Provider value={{ theme, setTheme, accentPalette, setAccentPalette }}>
       {id && loaded !== id ? <div role="status" className="calendar-loading">Carregando preferências…</div> : children}
     </ThemeContext.Provider>
   )

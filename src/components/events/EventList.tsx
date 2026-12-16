@@ -46,11 +46,11 @@ export const EventList = ({
               key={index}
               className="p-3 rounded-lg border border-border flex items-start gap-3 cursor-pointer hover:bg-primary/5 transition-colors"
             >
-              <div className="w-2 h-2 rounded-full" style={{ backgroundColor: '#3B82F6' }} />
+              <div className="w-2 h-2 rounded-full" style={{ backgroundColor: 'var(--color-primary)' }} />
 
               <div className="flex-1 min-w-0">
                 <div className="flex items-start gap-2">
-                  <span className="w-1 h-1 rounded-full" style={{ backgroundColor: event.color || '#3B82F6' }} />
+                  <span className="w-1 h-1 rounded-full" style={{ backgroundColor: event.color || 'var(--color-primary)' }} />
                   <div className="flex-1">
                     <p className="font-medium truncate">{event.title}</p>
                     {event.location && (
@@ -80,7 +80,7 @@ export const EventList = ({
                   {onDelete && (
                     <button
                       onClick={() => onDelete(event.id)}
-                      className="text-red-600 hover/underline"
+                      className="text-error hover/underline"
                       title="Excluir"
                     >
                       Excluir
@@ -89,7 +89,7 @@ export const EventList = ({
                   {onToggleComplete && event.status === 'pending' && (
                     <button
                       onClick={() => onToggleComplete(event.id)}
-                      className="text-green-600 hover/underline"
+                      className="text-success hover/underline"
                       title="Concluir"
                     >
                       Concluir

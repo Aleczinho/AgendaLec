@@ -70,7 +70,7 @@ export const Dashboard = ({
           <Indicator
             label="Concluídos"
             value={completedEvents.toString()}
-            icon={<span className="text-green-500" /> }
+            icon={<span className="text-success" /> }
             trend={completedEvents > 0 ? 'up' : 'neutral'}
           />
         </div>

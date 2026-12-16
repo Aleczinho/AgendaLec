@@ -1,8 +1,9 @@
+import { authClient } from '@/lib/auth-client'
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '@/app/providers/AuthProvider'
 import { useAccess } from './Access'
-import { supabase } from '@/lib/supabase'
+import { db } from '@/lib/api'
 import { collect,today } from './planner'
 
 export default function Profile(){
@@ -17,8 +18,8 @@ export default function Profile(){
     const fd=new FormData(form)
     setBusy(true)
     const {error}=fd.has('password')
-      ?await supabase.auth.updateUser({current_password:String(fd.get('current')),password:String(fd.get('password'))})
-      :await supabase.from('profiles').upsert({id:user!.id,display_name:String(fd.get('name')).trim(),timezone:zone})
+      ?await authClient.changePassword({currentPassword:String(fd.get('current')),newPassword:String(fd.get('password'))})
+      :await db.from('profiles').upsert({id:user!.id,display_name:String(fd.get('name')).trim(),timezone:zone})
     setNotice(error?'Não foi possível salvar. Confira os campos.':'Dados atualizados.')
     if(!error&&fd.has('password'))form.reset()
     if(!error&&fd.has('name'))window.location.reload()
@@ -31,7 +32,7 @@ export default function Profile(){
       const data:Record<string,unknown>={email,zone}
       for(const table of tables) {
         data[table]=await collect(i=>{
-          const query=supabase.from(table).select('*').eq(table==='profiles'?'id':'user_id',user!.id)
+          const query=db.from(table).select('*').eq(table==='profiles'?'id':'user_id',user!.id)
           if(table==='habit_entries') query.order('day').order('habit_id')
           else query.order(table==='account_options'?'user_id':'id')
           return query.range(i,i+499)
@@ -69,7 +70,7 @@ export default function Profile(){
       <div className="tools">
         <button className="btn btn-secondary" onClick={async()=>{
           if(!confirm('Sair nos outros dispositivos?'))return
-          const {error}=await supabase.auth.signOut({scope:'others'})
+          const {error}=await authClient.revokeOtherSessions()
           setNotice(error?'Não foi possível encerrar as outras sessões.':'Renovação das outras sessões revogada.')
         }}>Sair dos outros dispositivos</button>
         <button className="btn btn-secondary" disabled={busy} onClick={()=>void download()}>Exportar meus dados em JSON</button>

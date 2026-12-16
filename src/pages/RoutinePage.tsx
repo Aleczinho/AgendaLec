@@ -263,7 +263,7 @@ const RoutinePage = () => {
         : 'Rotina de novembro de 2026 e feriados adicionados à sua conta.')
     } catch (error) {
       console.error('Unable to initialize the personal routine:', error)
-      setPageError(`Não foi possível iniciar a rotina. Verifique se a migration do Supabase foi aplicada. ${messageForError(error)}`)
+      setPageError(`Não foi possível iniciar a rotina. Verifique se a migration do PostgreSQL foi aplicada. ${messageForError(error)}`)
     } finally {
       setIsSeeding(false)
     }
@@ -416,19 +416,19 @@ const RoutinePage = () => {
         </div>
       </header>
 
-      <div className="routine-period-bar">
+      <nav aria-label="Período da rotina" className="routine-period-bar">
         <div className="routine-month-controls">
           <button type="button" className="icon-button" onClick={() => changeMonth(-1)} aria-label="Mês anterior"><ChevronLeft size={18} /></button>
           <h2>{formatDate(monthStart, { month: 'long', year: 'numeric' })}</h2>
           <button type="button" className="icon-button" onClick={() => changeMonth(1)} aria-label="Próximo mês"><ChevronRight size={18} /></button>
-          <button type="button" className="btn btn-secondary" onClick={() => selectDate(new Date())}>Hoje</button>
+          <button type="button" className="btn btn-outline" onClick={() => selectDate(new Date())}>Hoje</button>
         </div>
         <div className="routine-week-controls">
           <button type="button" className="icon-button" onClick={() => changeWeek(-1)} aria-label="Semana anterior"><ChevronLeft size={18} /></button>
           <span>{formatDate(weekStart, { day: 'numeric', month: 'short' })} – {formatDate(weekEnd, { day: 'numeric', month: 'short' })}</span>
           <button type="button" className="icon-button" onClick={() => changeWeek(1)} aria-label="Próxima semana"><ChevronRight size={18} /></button>
         </div>
-      </div>
+      </nav>
 
       {calendarDataError && <p role="alert" className="inline-error">{calendarDataError}</p>}
       {routineDataError && <p role="alert" className="inline-error">{routineDataError}</p>}
@@ -438,7 +438,7 @@ const RoutinePage = () => {
 
       <section className="routine-week-panel">
         <WeekStrip date={selectedDate} weekStartsOn={weekStartsOn} counts={counts} onSelect={selectDate} />
-        <details>
+        <details className="disclosure">
           <summary>Semana detalhada</summary>
         <div className="routine-week-grid">
           {weekDays.map(date => {
@@ -569,7 +569,7 @@ const RoutinePage = () => {
 
       </div>
 
-      <details className="routine-summary">
+      <details className="routine-summary disclosure">
         <summary>Resumo da rotina · {formatDate(monthStart, { month: 'long' })}</summary>
       {rulesNeedSetup && (
         <section className="routine-setup-card">
@@ -626,12 +626,15 @@ const RoutinePage = () => {
             </div>}
       </section>
 
-      <section className="routine-copy-panel">
-        <div><h2><Copy size={17} /> Copiar configuração entre dias</h2><p>A configuração copiada se torna uma regra separada para o dia de destino.</p></div>
-        <label>De <select value={copySource} onChange={event => setCopySource(Number(event.target.value))}>{weekdays.map(day => <option value={day.index} key={day.index}>{day.name}</option>)}</select></label>
-        <label>Para <select value={copyTarget} onChange={event => setCopyTarget(Number(event.target.value))}>{weekdays.map(day => <option value={day.index} key={day.index}>{day.name}</option>)}</select></label>
-        <button type="button" className="btn btn-secondary" onClick={() => void applyCopy()}>Copiar…</button>
-      </section>
+      <details className="disclosure routine-tools">
+        <summary><Copy size={17} /> Copiar configuração entre dias</summary>
+        <div className="routine-copy-panel">
+          <div><p>A configuração copiada se torna uma regra separada para o dia de destino.</p></div>
+          <label>De <select value={copySource} onChange={event => setCopySource(Number(event.target.value))}>{weekdays.map(day => <option value={day.index} key={day.index}>{day.name}</option>)}</select></label>
+          <label>Para <select value={copyTarget} onChange={event => setCopyTarget(Number(event.target.value))}>{weekdays.map(day => <option value={day.index} key={day.index}>{day.name}</option>)}</select></label>
+          <button type="button" className="btn btn-secondary" onClick={() => void applyCopy()}>Copiar…</button>
+        </div>
+      </details>
 
       {showRuleForm && (
         <Dialog titleId="routine-form-title" onClose={() => setShowRuleForm(false)}>

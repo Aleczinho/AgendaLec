@@ -21,10 +21,11 @@
   "dependencies": {
     "@prisma/client": "^6.2.0",
     "bcryptjs": "^3.0.2",
+    "better-auth": "1.7.16",
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
     "express": "^4.21.2",
-    "prisma": "^6.2.0",
-    "better-auth": "1.7.16"
+    "nodemailer": "^10.6.7",
+    "prisma": "^6.2.0"
   }
 }

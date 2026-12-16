@@ -25,17 +25,18 @@ const Input = forwardRef<HTMLInputElement, InputProps>((props, ref) => {
     <div className="space-y-1">
       <input
         ref={ref}
+        aria-invalid={error ? true : undefined}
         type={type}
         className={cn(
           'input',
           sizeClasses,
-          error && 'border-red-500 focus:border-red-500 focus:ring-2 focus:ring-red-500/20',
+          error && 'input-error',
           className,
         )}
         {...attrs}
       />
       {error && (
-        <p className="text-sm text-red-600">{error}</p>
+        <p className="text-sm text-error">{error}</p>
       )}
     </div>
   )

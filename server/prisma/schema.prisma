@@ -26,6 +26,7 @@ model users {
   created_at     DateTime @default(now()) @db.Timestamptz(6)
   updated_at     DateTime @default(now()) @db.Timestamptz(6)
 
+  last_sign_in_at    DateTime? @db.Timestamptz(6)
   profile            profiles?
   accounts           accounts[]
   sessions           sessions[]
@@ -212,4 +213,66 @@ model routine_exceptions {
 
   @@unique([routine_rule_id, occurrence_date], map: "routine_exceptions_rule_date_unique")
   @@index([user_id, occurrence_date], map: "routine_exceptions_user_date_idx")
+}
+
+// Os vínculos compostos, gatilhos e políticas são definidos na migration platform.
+model planner_items {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id      String    @db.Uuid
+  kind         String
+  title        String
+  body         String    @default("")
+  category_id  String?   @db.Uuid
+  linked_id    String?   @db.Uuid
+  color        String    @default("#80593f")
+  status       String    @default("pending")
+  priority     Int       @default(1) @db.SmallInt
+  starts       DateTime  @default(dbgenerated("CURRENT_DATE")) @db.Date
+  due          DateTime? @db.Date
+  at_time      DateTime? @db.Time(6)
+  weekdays     Int[]     @default([0,1,2,3,4,5,6]) @db.SmallInt
+  weekly       Int?      @db.SmallInt
+  target       Decimal   @default(1)
+  progress     Decimal   @default(0)
+  unit         String    @default("")
+  pinned       Boolean   @default(false)
+  checklist    Json      @default("[]")
+  created_at   DateTime  @default(now()) @db.Timestamptz(6)
+  completed_at DateTime? @db.Timestamptz(6)
+  running_since DateTime? @db.Timestamptz(6)
+
+  @@unique([user_id, id])
+  @@index([user_id, kind, due], map: "planner_due")
+}
+
+model habit_entries {
+  user_id String @db.Uuid
+  habit_id String @db.Uuid
+  day DateTime @db.Date
+  @@id([user_id, habit_id, day])
+}
+
+model account_options {
+  user_id String @id @db.Uuid
+  reminders Boolean @default(true)
+  seen String[] @default([])
+}
+
+model requests {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id String @db.Uuid
+  category String
+  body String
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  status String @default("Recebido")
+}
+
+model bulletins {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  title String
+  body String
+  category String
+  published_at DateTime @default(now()) @db.Timestamptz(6)
+  expires_at DateTime? @db.Timestamptz(6)
+  archived Boolean @default(false)
 }

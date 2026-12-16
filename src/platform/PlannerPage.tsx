@@ -121,7 +121,7 @@ export default function Planner({kind}:{kind:Kind}) {
         <h2 id="edit-title">{edit?'Editar':'Nova'} {titles[kind]}</h2>
         <label>Título<input className="input" name="title" required maxLength={160} defaultValue={edit?.title}/></label>
         {!cat&&<label>{note?'Texto':'Descrição'}<textarea className="input" name="body" rows={note?6:2} maxLength={20000} defaultValue={edit?.body}/></label>}
-        {cat?<label>Cor<input type="color" name="color" defaultValue={edit?.color??'#80593f'}/></label>:
+        {cat?<label>Cor<input type="color" name="color" defaultValue={edit?.color ?? getComputedStyle(document.documentElement).getPropertyValue('--category-default').trim()}/></label>:
           <label>Categoria<select className="select" name="category" defaultValue={edit?.category_id??''}><option value="">Sem categoria</option>
             {categories.filter(c=>c.status!=='archived'||edit?.category_id===c.id).map(c=><option key={c.id} value={c.id}>{c.title}</option>)}</select></label>}
         <div className="row">

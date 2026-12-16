@@ -13,7 +13,7 @@ const pick = (source, keys) => Object.fromEntries(keys.map(key => [key, source[k
 
 const assertColumn = (def, column) => {
   if (typeof column !== 'string' || !def.columns.has(column)) {
-    throw new ApiError(`Coluna desconhecida: ${String(column)}`, { code: 'PGRST204' })
+    throw new ApiError(`Coluna desconhecida: ${String(column)}`, { code: '42703' })
   }
   return column
 }
@@ -38,7 +38,7 @@ const condition = (def, filter) => {
   if (value === null) throw new ApiError('Use "is" para comparar com NULL.')
 
   const converted = toDb(type, value)
-  if (op === 'eq') return { [column]: type.endsWith('[]') ? { equals: converted } : converted }
+  if (op === 'eq') return { [column]: (type === 'json' || type.endsWith('[]')) ? { equals: converted } : converted }
   if (op === 'neq') return { [column]: { not: converted } }
   return { [column]: { [COMPARATORS[op]]: converted } }
 }
@@ -188,6 +188,9 @@ export const execute = async (client, userId, body) => {
   const def = Object.hasOwn(TABLES, body.table) ? TABLES[body.table] : undefined
   if (!def) throw new ApiError(`Tabela desconhecida: ${String(body.table)}`, { code: '42P01' })
 
+  if (def.operations && !def.operations.includes(body.op)) throw new ApiError('Operação não autorizada.', {status:403})
+  if (body.table === 'account_options') body.onConflict = 'user_id'
+  if (body.op === 'update' && body.values && Object.hasOwn(body.values, 'id')) throw new ApiError('Identificador imutável.')
   const delegate = client[body.table]
   const returning = body.op === 'select' || body.returning === true
   const select = selection(def, body.columns)
@@ -201,6 +204,7 @@ export const execute = async (client, userId, body) => {
         select,
         orderBy: orderBy(def, body.order),
         take,
+        skip: Number.isSafeInteger(body.offset) && body.offset > 0 ? body.offset : 0,
       })
       result = { rows, count: rows.length }
       break
@@ -216,7 +220,7 @@ export const execute = async (client, userId, body) => {
   if (body.single === 'single' || body.single === 'maybe') {
     const list = data ?? []
     if (list.length > 1 || (list.length === 0 && body.single === 'single')) {
-      throw new ApiError(SINGLE_ERROR, { status: 406, code: 'PGRST116' })
+      throw new ApiError(SINGLE_ERROR, { status: 406, code: 'ROW_COUNT' })
     }
     data = list[0] ?? null
   }

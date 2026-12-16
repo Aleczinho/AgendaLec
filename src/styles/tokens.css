@@ -3,9 +3,6 @@
   --radius-md: 12px;
   --radius-lg: 16px;
   --radius-full: 9999px;
-  --shadow-sm: 0 2px 8px rgba(64, 42, 23, 0.045);
-  --shadow-md: 0 12px 32px rgba(64, 42, 23, 0.12);
-  --shadow-lg: 0 24px 70px rgba(64, 42, 23, 0.2);
   --font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-size-xs: 0.75rem;
   --font-size-sm: 0.875rem;
@@ -26,58 +23,135 @@
   --motion: 240ms cubic-bezier(.22, 1, .36, 1);
 }
 
-.light { color-scheme: light; }
-.dark { color-scheme: dark; }
+:root { background: var(--color-bg); }
+:root, [data-theme=automatico] { color-scheme: light dark; }
+[data-theme="claro"] { color-scheme: light; }
+[data-theme="escuro"] { color-scheme: dark; }
 
-:root, .theme-preview {
-  --color-bg: light-dark(#f5f1eb, #191613);
+:root, [data-palette="areia"] {
+  --color-bg: light-dark(#f0eae2, #191613);
   --color-surface: light-dark(#fffcf8, #24201c);
-  --color-elevated: light-dark(#fff, #302923);
-  --color-surface-subtle: light-dark(#ede5da, #2c2621);
+  --color-surface-subtle: light-dark(#e7dccf, #302923);
+  --color-border: light-dark(#d8c9b8, #44382e);
   --color-text-primary: light-dark(#302720, #f2e8dc);
-  --color-text-secondary: light-dark(#66584d, #cbbeb0);
-  --color-text-muted: light-dark(#695b50, #bdb0a3);
-  --color-border: light-dark(#ded3c6, #493f36);
-  --control-border: light-dark(#938477, #968371);
-  --color-success: light-dark(#246141, #91d6af);
-  --color-warning: light-dark(#814508, #f2c56b);
-  --color-error: light-dark(#9b3037, #ffa49d);
+  --color-text-secondary: light-dark(#625346, #bdb0a3);
+  --category-default: #80593f;
+  --color-primary: light-dark(var(--category-default), #c6a17f);
+  --color-elevated: light-dark(#fff, #302923);
+  --ink: #191613;
+}
+
+[data-palette="violeta"] {
+  --color-bg: light-dark(#f2f0f7, #17151d);
+  --color-surface: light-dark(#fcfbfe, #211e29);
+  --color-surface-subtle: light-dark(#e8e3f1, #2d2838);
+  --color-border: light-dark(#d9d2e6, #3c3549);
+  --color-text-primary: light-dark(#292332, #f1edf8);
+  --color-text-secondary: light-dark(#5f566b, #b3aabd);
+  --category-default: #6b4d99;
+  --color-primary: light-dark(var(--category-default), #bca6e5);
+  --color-elevated: light-dark(#fff, #2d2838);
+  --ink: #17151d;
+}
+
+[data-palette="verde"] {
+  --color-bg: light-dark(#eef1eb, #141a16);
+  --color-surface: light-dark(#fafcf8, #1e2720);
+  --color-surface-subtle: light-dark(#dfe7da, #29362b);
+  --color-border: light-dark(#cdd8c8, #39483a);
+  --color-text-primary: light-dark(#263226, #e9f1e6);
+  --color-text-secondary: light-dark(#515f50, #a8b7a5);
+  --category-default: #436341;
+  --color-primary: light-dark(var(--category-default), #a3c09a);
+  --color-elevated: light-dark(#fff, #29362b);
+  --ink: #141a16;
+}
+
+[data-palette="azul"] {
+  --color-bg: light-dark(#edf1f6, #141923);
+  --color-surface: light-dark(#fafcff, #1d2532);
+  --color-surface-subtle: light-dark(#dee6f0, #283445);
+  --color-border: light-dark(#cbd7e5, #39485d);
+  --color-text-primary: light-dark(#253347, #e9eff8);
+  --color-text-secondary: light-dark(#526076, #a5b4c8);
+  --category-default: #416184;
+  --color-primary: light-dark(var(--category-default), #9bb8de);
+  --color-elevated: light-dark(#fff, #283445);
+  --ink: #141923;
+}
+
+[data-palette="rosa"] {
+  --color-bg: light-dark(#f7eff2, #1c1519);
+  --color-surface: light-dark(#fffbfd, #291e24);
+  --color-surface-subtle: light-dark(#f1e1e7, #392831);
+  --color-border: light-dark(#e5cfd8, #49343e);
+  --color-text-primary: light-dark(#34242c, #f9ebf0);
+  --color-text-secondary: light-dark(#68505c, #c7acb8);
+  --category-default: #8b435c;
+  --color-primary: light-dark(var(--category-default), #e8a6b7);
+  --color-elevated: light-dark(#fff, #392831);
+  --ink: #1c1519;
+}
+
+[data-palette="vinho"] {
+  --color-bg: light-dark(#f4eded, #1c1416);
+  --color-surface: light-dark(#fffafa, #281d20);
+  --color-surface-subtle: light-dark(#eedddd, #37272b);
+  --color-border: light-dark(#e0cacc, #493236);
+  --color-text-primary: light-dark(#352326, #f8e8eb);
+  --color-text-secondary: light-dark(#674f54, #cbaeb2);
+  --category-default: #813748;
+  --color-primary: light-dark(var(--category-default), #e794a2);
+  --color-elevated: light-dark(#fff, #37272b);
+  --ink: #1c1416;
+}
+
+[data-palette="laranja"] {
+  --color-bg: light-dark(#f6eee8, #1d1613);
+  --color-surface: light-dark(#fffbf7, #2b201b);
+  --color-surface-subtle: light-dark(#efdfd3, #3a2b22);
+  --color-border: light-dark(#e4cdbc, #4c382d);
+  --color-text-primary: light-dark(#36251c, #f8ece2);
+  --color-text-secondary: light-dark(#695144, #cbb4a5);
+  --category-default: #8d431f;
+  --color-primary: light-dark(var(--category-default), #efa477);
+  --color-elevated: light-dark(#fff, #3a2b22);
+  --ink: #1d1613;
+}
+
+/* Recalcular as misturas no próprio escopo de cada amostra e prévia. */
+:root, [data-palette] {
+  --color-sidebar: color-mix(in srgb, var(--color-surface-subtle) 65%, var(--color-bg));
+  --color-header: color-mix(in srgb, var(--color-surface-subtle) 52%, var(--color-surface));
+  --color-hover: color-mix(in srgb, var(--color-primary) 9%, var(--color-surface-subtle));
+  --color-overlay: color-mix(in srgb, var(--ink) 56%, transparent);
+  --color-text-muted: var(--color-text-secondary);
+  --color-text-disabled: color-mix(in srgb, var(--color-text-primary) 56%, var(--color-surface));
+  --border-subtle: color-mix(in srgb, var(--color-border) 70%, var(--color-surface));
+  --control-border: color-mix(in srgb, var(--color-text-primary) 60%, var(--color-surface));
+  --field-bg: color-mix(in srgb, var(--color-surface-subtle) 58%, var(--color-surface));
+  --color-primary-dark: color-mix(in srgb, var(--color-primary) 76%, var(--color-text-primary));
+  --primary-active: color-mix(in srgb, var(--color-primary) 58%, var(--color-text-primary));
+  --primary-foreground: light-dark(white, var(--ink));
+  --color-primary-soft: color-mix(in srgb, var(--color-primary) 11%, var(--color-surface));
+  --selected-background: color-mix(in srgb, var(--color-primary) 17%, var(--color-surface));
+  --selected-foreground: var(--color-primary-dark);
+  --focus-ring: var(--color-primary-dark);
+  --color-accent: var(--color-primary);
+  --promo-start: color-mix(in srgb, var(--color-primary) 45%, var(--ink));
+  --promo-text: white;
+  --color-success: light-dark(#215a3b, #91d6af);
+  --color-warning: light-dark(#784007, #f2c56b);
+  --color-error: light-dark(#942c34, #ffa49d);
+  --color-info: light-dark(#245888, #a6caff);
+  --success-bg: color-mix(in srgb, var(--color-success) 10%, var(--color-surface));
+  --warning-bg: color-mix(in srgb, var(--color-warning) 10%, var(--color-surface));
+  --error-bg: color-mix(in srgb, var(--color-error) 10%, var(--color-surface));
+  --info-bg: color-mix(in srgb, var(--color-info) 10%, var(--color-surface));
   --color-green: var(--color-success);
   --color-orange: var(--color-warning);
   --color-red: var(--color-error);
-  --color-accent: var(--color-primary);
-  --color-sidebar: var(--color-surface);
-  --primary-foreground: light-dark(#fff, #191613);
-  --color-primary-soft: color-mix(in srgb, var(--color-primary) 11%, var(--color-surface));
-  --selected-background: var(--color-primary-soft);
-  --focus-ring: var(--color-primary-dark);
-}
-
-:root, [data-palette="areia"] {
-  --color-primary: light-dark(#80593f, #c6a17f);
-  --color-primary-dark: light-dark(#69442e, #d6b595);
-}
-[data-palette="verde"] {
-  --color-primary: light-dark(#41654e, #a1c6a5);
-  --color-primary-dark: light-dark(#30523d, #b7daba);
-}
-[data-palette="rosa"] {
-  --color-primary: light-dark(#914b60, #e8a6b7);
-  --color-primary-dark: light-dark(#793a50, #f6bbca);
-}
-[data-palette="azul"] {
-  --color-primary: light-dark(#435f80, #a2bee2);
-  --color-primary-dark: light-dark(#354965, #bdd5f0);
-}
-[data-palette="violeta"] {
-  --color-primary: light-dark(#6b548d, #c4afe7);
-  --color-primary-dark: light-dark(#53406e, #dac6fa);
-}
-[data-palette="vinho"] {
-  --color-primary: light-dark(#813748, #e794a2);
-  --color-primary-dark: light-dark(#63283b, #f8acb9);
-}
-[data-palette="laranja"] {
-  --color-primary: light-dark(#934721, #efa477);
-  --color-primary-dark: light-dark(#7a391a, #ffc198);
+  --shadow-sm: 0 2px 8px color-mix(in srgb, var(--ink) 5%, transparent);
+  --shadow-md: 0 10px 30px color-mix(in srgb, var(--ink) 12%, transparent);
+  --shadow-lg: 0 18px 54px color-mix(in srgb, var(--ink) 22%, transparent);
 }

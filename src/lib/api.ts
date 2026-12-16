@@ -139,6 +139,16 @@ export class QueryBuilder implements PromiseLike<DbResult> {
     return this
   }
 
+  range(from: number, to: number) {
+    this.body.offset = from
+    return this.limit(to - from + 1)
+  }
+
+  match(values: Record<string, unknown>) {
+    for (const [key, value] of Object.entries(values)) this.eq(key, value)
+    return this
+  }
+
   limit(count: number) {
     this.body.limit = count
     return this

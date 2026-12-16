@@ -54,7 +54,7 @@ export const CalendarPage = () => {
   const [draftDate, setDraftDate] = useState(() => new Date(year, month - 1, selectedDay))
   const [errorMessage, setErrorMessage] = useState('')
 
-  const selectedDate = new Date(year, month - 1, selectedDay)
+  const selectedDate = useMemo(() => new Date(year, month - 1, selectedDay), [year, month, selectedDay])
   const events = useMemo(() => records.map(event => ({
       id: event.id,
       title: event.title,

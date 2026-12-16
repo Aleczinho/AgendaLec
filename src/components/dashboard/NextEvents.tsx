@@ -21,7 +21,7 @@ export const NextEvents = ({
     <div className="space-y-3 max-w-xs">
       {displayEvents.map((event, index) => (
         <div key={index} className="flex items-center gap-3 p-3 rounded-lg bg-surface border border-border">
-          <div className="w-3 h-3 rounded-full" style={{ backgroundColor: '#3B82F6' }} />
+          <div className="w-3 h-3 rounded-full" style={{ backgroundColor: 'var(--color-primary)' }} />
           <div className="flex-1 min-w-0">
             <p className="text-sm text-secondary truncate">{event.title}</p>
             <p className="text-xs">{event.time}</p>
