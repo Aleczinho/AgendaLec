@@ -1,0 +1,61 @@
+name: CI e CD
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - name: Verificar sintaxe da API
+        run: find server/src server/scripts -name '*.js' -print0 | xargs -0 -n1 node --check
+
+  cd:
+    needs: ci
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency: publish-main
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Construir site e API
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          echo "IMAGE=$image" >> "$GITHUB_ENV"
+          docker build -f docker/Dockerfile -t "$image-web:$GITHUB_SHA" .
+          docker build -f server/Dockerfile -t "$image-api:$GITHUB_SHA" .
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publicar imagens no GitHub Container Registry
+        run: |
+          for service in web api; do
+            docker push "$IMAGE-$service:$GITHUB_SHA"
+            docker tag "$IMAGE-$service:$GITHUB_SHA" "$IMAGE-$service:latest"
+            docker push "$IMAGE-$service:latest"
+          done
