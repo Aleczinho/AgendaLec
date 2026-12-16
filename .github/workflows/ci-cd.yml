@@ -34,28 +34,20 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     concurrency: publish-main
-    permissions:
-      contents: read
-      packages: write
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - name: Construir site e API
         run: |
-          image="ghcr.io/${GITHUB_REPOSITORY,,}"
-          echo "IMAGE=$image" >> "$GITHUB_ENV"
-          docker build -f docker/Dockerfile -t "$image-web:$GITHUB_SHA" .
-          docker build -f server/Dockerfile -t "$image-api:$GITHUB_SHA" .
-      - uses: docker/login-action@v3
+          docker build -f docker/Dockerfile -t agendalec-web:latest .
+          docker build -f server/Dockerfile -t agendalec-api:latest .
+          docker save agendalec-web:latest agendalec-api:latest | gzip -1 > agendalec.tar.gz
+      - name: Entregar imagens Docker
+        uses: actions/upload-artifact@v4
         with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Publicar imagens no GitHub Container Registry
-        run: |
-          for service in web api; do
-            docker push "$IMAGE-$service:$GITHUB_SHA"
-            docker tag "$IMAGE-$service:$GITHUB_SHA" "$IMAGE-$service:latest"
-            docker push "$IMAGE-$service:latest"
-          done
+          name: agendalec-${{ github.sha }}
+          path: agendalec.tar.gz
+          compression-level: 0
+          retention-days: 7
+          if-no-files-found: error
