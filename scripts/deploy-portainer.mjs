@@ -1,10 +1,17 @@
 #!/usr/bin/env node
 // Deploy automatico no Portainer via API (Docker Standalone).
 //
-// Fluxo: as imagens ja foram publicadas no GHCR pelo job cd. Este script apenas
-// aponta a stack para a tag do commit atual e pede um pull + redeploy. Pela rede
-// trafega somente JSON pequeno (a Stack API nao aceita corpo grande; o servidor
-// baixa as imagens direto do GHCR).
+// As imagens ja foram publicadas no GHCR pelo job cd. Este script baixa as tres
+// imagens no servidor ANTES de atualizar a stack e so entao faz o redeploy, que
+// passa a ser rapido (containers recriados a partir das imagens ja locais).
+//
+// Motivo: a API de update de stack do Portainer e sincrona e so responde depois
+// de puxar as imagens e recriar os containers. Atras de Cloudflare, respostas
+// acima de 120 s resultam em erro 524 e cancelam a operacao. Por isso dividimos:
+//   1. POST /images/create (pull) tolerante a timeout  -> Docker segue baixando
+//      no servidor mesmo se a conexao cair; repetimos ate a imagem existir
+//      (camadas ja baixadas ficam em cache e o pull continua).
+//   2. PUT /api/stacks/{id} com pullImage=false         -> responde em segundos.
 //
 // Variaveis de ambiente exigidas:
 //   PORTAINER_URL          Ex.: https://portainer-alec.aleczon.dpdns.org
@@ -16,7 +23,7 @@
 //   PORTAINER_STACK_NAME     Nome da stack (default: agendalec)
 //   IMAGE_TAG                SHA/revisao a publicar (default: GITHUB_SHA)
 //   GHCR_USERNAME            Usuario do GHCR (default: github.repository_owner)
-//   GHCR_PAT                 Token de leitura do GHCR para o Portainer puxar
+//   GHCR_PAT                 Token de leitura do GHCR para o servidor puxar
 //   PORTAINER_READY_URL      URL de /api/ready para validar apos o deploy
 //   DEPLOY_TIMEOUT_SECONDS   Espera maxima pela saude dos containers (default 300)
 //   DEPLOY_DRY_RUN           "1" apenas valida e imprime o plano, sem alterar nada.
@@ -29,7 +36,8 @@ const DRY = process.env.DEPLOY_DRY_RUN === '1'
 const IMAGE_TAG = (process.env.IMAGE_TAG || process.env.GITHUB_SHA || '').trim()
 const BASE = (process.env.PORTAINER_URL || '').replace(/\/+$/, '')
 const API_KEY = (process.env.PORTAINER_API_KEY || '').trim()
-const REPO_OWNER = (process.env.GHCR_USERNAME || process.env.GITHUB_REPOSITORY_OWNER || '').trim().toLowerCase()
+const GHCR_AUTH_USER = (process.env.GHCR_USERNAME || process.env.GITHUB_REPOSITORY_OWNER || '').trim()
+const REPO_OWNER = GHCR_AUTH_USER.toLowerCase()
 
 function fail(message) {
   console.error('ERRO: ' + message)
@@ -38,6 +46,7 @@ function fail(message) {
 function info(message) {
   console.log('[deploy] ' + message)
 }
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
 if (!IMAGE_TAG) fail('IMAGE_TAG/GITHUB_SHA ausente.')
 if (!BASE) fail('PORTAINER_URL ausente.')
@@ -51,62 +60,73 @@ function ghcrImage(service) {
   return `ghcr.io/${REPO_OWNER}/agendalec-${service}:${IMAGE_TAG}`
 }
 
+// Header X-Registry-Auth esperado pela API do Docker (base64 de um JSON).
+function registryAuthHeader() {
+  const pat = (process.env.GHCR_PAT || '').trim()
+  if (!pat) return ''
+  const json = JSON.stringify({ username: GHCR_AUTH_USER, password: pat, serveraddress: 'ghcr.io' })
+  return Buffer.from(json, 'utf8').toString('base64')
+}
+
 // Reescreve as referencias de imagem locais (agendalec-<svc>:${IMAGE_TAG:-develop})
 // para o registry GHCR imutavel por SHA. Sem fallback: se a tag nao existir, o pull falha.
 // Remove tambem pull_policy: never, que bloquearia o download a partir do GHCR.
 function buildDeployContent() {
   const raw = readFileSync(STACK_FILE, 'utf8')
   let out = raw
-  let replacements = 0
   for (const service of ['web', 'api', 'ops']) {
     const localRef = `agendalec-${service}:\${IMAGE_TAG:-develop}`
     if (!raw.includes(localRef)) fail(`Referencia de imagem nao encontrada em stack.yml: ${localRef}`)
     out = out.split(localRef).join(ghcrImage(service))
-    replacements += 1
   }
-  if (replacements !== 3 || /agendalec-(web|api|ops):\$\{IMAGE_TAG/.test(out)) {
+  if (/agendalec-(web|api|ops):\$\{IMAGE_TAG/.test(out)) {
     fail('Sobraram referencias de imagem locais apos a reescrita.')
   }
   out = out.replace(/^[ \t]*pull_policy:\s*never[ \t]*\r?\n/gm, '')
   return out
 }
 
-const API_TIMEOUT = Number(process.env.PORTAINER_API_TIMEOUT_SECONDS || 600) * 1000
+const API_TIMEOUT = Number(process.env.PORTAINER_API_TIMEOUT_SECONDS || 110) * 1000
 
-async function api(path, { method = 'GET', body } = {}) {
-  const headers = { 'X-API-Key': API_KEY, Accept: 'application/json' }
+// Chamada crua: devolve { ok, status, data } sem encerrar o processo.
+async function apiRaw(path, { method = 'GET', body, headers: extra = {}, timeout = API_TIMEOUT } = {}) {
+  const headers = { 'X-API-Key': API_KEY, Accept: 'application/json', ...extra }
   if (body !== undefined) headers['Content-Type'] = 'application/json'
+  const res = await fetch(BASE + path, {
+    method,
+    headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
+    signal: AbortSignal.timeout(timeout),
+  })
+  const text = await res.text()
+  let data
+  try {
+    data = text ? JSON.parse(text) : null
+  } catch {
+    data = text
+  }
+  return { ok: res.ok, status: res.status, data }
+}
+
+// Chamada com retry para erros de rede/timeout. Falhas HTTP nao sao repetidas.
+async function api(path, opts = {}) {
   let lastError
   for (let attempt = 1; attempt <= 3; attempt += 1) {
     try {
-      const res = await fetch(BASE + path, {
-        method,
-        headers,
-        body: body === undefined ? undefined : JSON.stringify(body),
-        signal: AbortSignal.timeout(API_TIMEOUT),
-      })
-      const text = await res.text()
-      let data
-      try {
-        data = text ? JSON.parse(text) : null
-      } catch {
-        data = text
+      const r = await apiRaw(path, opts)
+      if (!r.ok) {
+        fail(`${opts.method || 'GET'} ${path} -> HTTP ${r.status}: ${typeof r.data === 'string' ? r.data.slice(0, 300) : JSON.stringify(r.data).slice(0, 300)}`)
       }
-      if (!res.ok) {
-        fail(`${method} ${path} -> HTTP ${res.status}: ${typeof data === 'string' ? data.slice(0, 300) : JSON.stringify(data).slice(0, 300)}`)
-      }
-      return data
+      return r.data
     } catch (err) {
-      // Erros de rede/timeout tem retry; falhas HTTP (fail acima) lancam e nao sao capturadas.
-      if (err && err.name === 'Error' && /HTTP \d+/.test(err.message)) throw err
       lastError = err
       if (attempt < 3) {
-        info(`Tentativa ${attempt} falhou (${err.code || err.name}); nova tentativa em ${attempt * 5}s.`)
-        await new Promise((r) => setTimeout(r, attempt * 5_000))
+        info(`Tentativa ${attempt} falhou (${err.code || err.name}); nova tentativa em ${attempt * 4}s.`)
+        await sleep(attempt * 4_000)
       }
     }
   }
-  fail(`${method} ${path} falhou apos 3 tentativas: ${lastError && lastError.message}`)
+  fail(`${opts.method || 'GET'} ${path} falhou apos 3 tentativas: ${lastError && lastError.message}`)
 }
 
 async function resolveEndpointId() {
@@ -132,26 +152,15 @@ async function ensureGhcrRegistry() {
   const desiredName = 'ghcr-cd'
   const registries = (await api('/api/registries')) || []
   const existing = registries.find((r) => r.URL === 'ghcr.io' && r.Name === desiredName)
-  if (!pat) {
-    if (existing) {
-      info('Registry ghcr.io ja configurado; GHCR_PAT ausente, mantendo como esta.')
-      return
-    }
-    info('AVISO: GHCR_PAT ausente. Se as imagens do GHCR forem privadas, o pull pode falhar.')
-    return
-  }
-  const payload = {
-    Name: desiredName,
-    Type: 3, // custom registry
-    URL: 'ghcr.io',
-    Authentication: true,
-    Username: REPO_OWNER,
-    Password: pat,
-  }
   if (DRY) {
-    info(`[dry-run] registraria o registry ${desiredName} (ghcr.io) para o usuario ${REPO_OWNER}.`)
+    info(`[dry-run] registry ${desiredName} (ghcr.io) ${existing ? 'seria atualizado' : 'seria criado'}.`)
     return
   }
+  if (!pat) {
+    if (!existing) info('AVISO: GHCR_PAT ausente e registry ghcr-cd inexistente; pull de imagem privada pode falhar.')
+    return
+  }
+  const payload = { Name: desiredName, Type: 3, URL: 'ghcr.io', Authentication: true, Username: GHCR_AUTH_USER, Password: pat }
   if (existing) {
     await api(`/api/registries/${existing.Id}`, { method: 'PUT', body: payload })
     info(`Registry ${desiredName} atualizado.`)
@@ -161,20 +170,54 @@ async function ensureGhcrRegistry() {
   }
 }
 
-async function currentEnv(stackId) {
-  const detail = await api(`/api/stacks/${stackId}`)
-  return Array.isArray(detail.Env) ? detail.Env : []
+async function imagePresent(endpointId, ref) {
+  // /images/{ref}/json nao lida bem com "/" no nome; casamos pelas tags em /images/json.
+  try {
+    const r = await apiRaw(`/api/endpoints/${endpointId}/docker/images/json`)
+    if (!r.ok || !Array.isArray(r.data)) return false
+    return r.data.some((img) => (img.RepoTags || []).includes(ref))
+  } catch {
+    return false
+  }
 }
 
-function withImageTag(env) {
-  const next = env.map((e) => ({ name: e.name, value: e.value }))
-  const found = next.find((e) => e.name === 'IMAGE_TAG')
-  if (found) found.value = IMAGE_TAG
-  else next.push({ name: 'IMAGE_TAG', value: IMAGE_TAG })
-  return next
+// Puxa uma imagem tolerando timeouts: o Docker continua baixando no servidor
+// mesmo que a conexao (atras do proxy) caia. Repetimos ate a imagem existir,
+// aproveitando o cache das camadas ja baixadas.
+async function pullImage(endpointId, ref) {
+  if (DRY) {
+    info(`[dry-run] puxaria ${ref}.`)
+    return
+  }
+  const auth = registryAuthHeader()
+  const extra = auth ? { 'X-Registry-Auth': auth } : {}
+  for (let attempt = 1; attempt <= 20; attempt += 1) {
+    if (await imagePresent(endpointId, ref)) {
+      info(`Imagem pronta: ${ref}`)
+      return
+    }
+    try {
+      const r = await apiRaw(
+        `/api/endpoints/${endpointId}/docker/images/create?fromImage=${encodeURIComponent(ref)}`,
+        { method: 'POST', headers: extra, timeout: API_TIMEOUT },
+      )
+      if (!r.ok) {
+        fail(`Pull de ${ref} -> HTTP ${r.status}: ${JSON.stringify(r.data).slice(0, 300)}`)
+      }
+    } catch (err) {
+      // timeout/queda de conexao: o pull pode seguir no servidor; apenas repete.
+      info(`Pull em andamento (tentativa ${attempt} interrompida: ${err.code || err.name}); verificando novamente.`)
+    }
+    await sleep(4_000)
+  }
+  if (await imagePresent(endpointId, ref)) {
+    info(`Imagem pronta: ${ref}`)
+    return
+  }
+  fail(`Nao foi possivel confirmar o pull de ${ref} apos varias tentativas.`)
 }
 
-async function waitForHealth(stackId, endpointId) {
+async function waitForHealth(endpointId) {
   const timeout = Number(process.env.DEPLOY_TIMEOUT_SECONDS || 300) * 1000
   const deadline = Date.now() + timeout
   const services = ['postgres', 'api', 'web', 'backup']
@@ -187,22 +230,21 @@ async function waitForHealth(stackId, endpointId) {
       if (m) byService[m[1]] = c
     }
     const missing = services.filter((s) => !byService[s])
-    // imagem errada = ainda rodando a versao anterior durante a recriacao
     const stale = services.filter((s) => byService[s] && !String(byService[s].Image || '').includes(IMAGE_TAG))
     const unhealthy = services.filter((s) => byService[s] && !/healthy/i.test(byService[s].Status || ''))
     if (missing.length === 0 && stale.length === 0 && unhealthy.length === 0) {
-      info('Todos os servicos saudaveis na nova imagem ' + IMAGE_TAG + ': ' + services.join(', '))
+      info('Todos os servicos saudaveis na imagem ' + IMAGE_TAG + ': ' + services.join(', '))
       return
     }
     info(`Aguardando... faltando=${missing.join(',') || '-'} imagem-antiga=${stale.join(',') || '-'} nao-saudavel=${unhealthy.join(',') || '-'}`)
-    await new Promise((r) => setTimeout(r, 10_000))
+    await sleep(10_000)
   }
   fail(`Timeout de ${timeout / 1000}s aguardando containers saudaveis na imagem nova.`)
 }
 
 async function checkReady() {
   const url = process.env.PORTAINER_READY_URL
-  if (!url) return
+  if (!url || DRY) return
   for (let i = 0; i < 30; i += 1) {
     try {
       const res = await fetch(url, { signal: AbortSignal.timeout(8_000) })
@@ -213,7 +255,7 @@ async function checkReady() {
     } catch {
       /* tenta de novo */
     }
-    await new Promise((r) => setTimeout(r, 5_000))
+    await sleep(5_000)
   }
   fail(`/api/ready nao respondeu saudavel em ${url}.`)
 }
@@ -226,28 +268,40 @@ async function main() {
 
   await ensureGhcrRegistry()
 
-  const env = withImageTag(await currentEnv(stackId))
+  // 1. Baixa as imagens no servidor antes de mexer na stack.
+  for (const service of ['web', 'api', 'ops']) {
+    await pullImage(endpointId, ghcrImage(service))
+  }
+
+  const env = (await api(`/api/stacks/${stackId}`)).Env || []
+  const nextEnv = env.map((e) => ({ name: e.name, value: e.value }))
+  const tagEntry = nextEnv.find((e) => e.name === 'IMAGE_TAG')
+  if (tagEntry) tagEntry.value = IMAGE_TAG
+  else nextEnv.push({ name: 'IMAGE_TAG', value: IMAGE_TAG })
+
   const content = buildDeployContent()
 
   if (DRY) {
     info('[dry-run] stackFileContent reescrito:')
-    info(content.split('\n').filter((l) => l.includes('image:')).map((l) => '  ' + l.trim()).join('\n'))
+    for (const line of content.split('\n')) if (line.includes('image:')) info('  ' + line.trim())
     info('[dry-run] IMAGE_TAG=' + IMAGE_TAG)
     return
   }
 
-  await api(`/api/stacks/${stackId}?endpointId=${endpointId}`, {
-    method: 'PUT',
-    body: {
-      stackFileContent: content,
-      env,
-      prune: true,
-      pullImage: true,
-    },
-  })
-  info('Stack atualizada; Portainer esta puxando do GHCR e recriando os containers.')
+  // 2. Atualiza a stack. As imagens ja estao locais, entao pullImage=false
+  //    mantem a resposta rapida. Se ainda assim a conexao expirar (524), a
+  //    operacao provavelmente continua: nao trata como falha e valida a saude.
+  try {
+    await api(`/api/stacks/${stackId}?endpointId=${endpointId}`, {
+      method: 'PUT',
+      body: { stackFileContent: content, env: nextEnv, prune: true, pullImage: false },
+    })
+    info('Stack atualizada; containers sendo recriados com as imagens locais.')
+  } catch (err) {
+    info(`AVISO: update retornou erro de transporte (${err.message || err}); validando a saude mesmo assim.`)
+  }
 
-  await waitForHealth(stackId, endpointId)
+  await waitForHealth(endpointId)
   await checkReady()
   info('Deploy concluido com sucesso.')
 }
