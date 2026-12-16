@@ -9,7 +9,7 @@ export { Prisma }
  */
 export const prisma = new PrismaClient({
   datasources: { db: { url: config.databaseUrl } },
-  log: ['warn', 'error'],
+  log: [],
 })
 
 /** Executa `fn(tx)` dentro de uma transação (commit se resolver, rollback se lançar). */

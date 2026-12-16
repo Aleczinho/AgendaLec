@@ -6,7 +6,7 @@ import { ApiError } from './errors.js'
 // para o dia/horário não "andar" por causa do fuso do servidor.
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-const DATE = /^\d{4}-\d{2}-\d{2}/
+const DATE = /^\d{4}-\d{2}-\d{2}$/
 const TIME = /^(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?$/
 
 const invalid = (what, code = '22P02') => new ApiError(`Valor inválido para ${what}.`, { code })

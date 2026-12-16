@@ -1,3 +1,5 @@
+import { guard } from './security.js'
+import { verifyTransport } from './mail.js'
 import express from 'express'
 import cors from 'cors'
 import { config, configProblems } from './config.js'
@@ -15,8 +17,8 @@ if (problems.length > 0) {
 
 const app = express()
 app.disable('x-powered-by')
-// Atrás do nginx/proxy reverso em rede privada o IP real vem em X-Forwarded-For.
-app.set('trust proxy', 'loopback, linklocal, uniquelocal')
+app.set('trust proxy', process.env.TRUSTED_PROXY === '1' ? 1 : process.env.TRUSTED_PROXY || false)
+app.use('/api', guard([config.authUrl,...config.trustedOrigins]))
 
 if (config.corsOrigins.length > 0) {
   app.use(cors({
@@ -31,9 +33,10 @@ if (config.corsOrigins.length > 0) {
 app.all('/api/auth/*', toNodeHandler(auth))
 app.use(express.json({ limit: config.bodyLimit }))
 
-app.get('/api/health', async (_req, res) => {
+app.get('/api/live', (_req,res)=>res.json({status:'ok'}))
+app.get(['/api/health','/api/ready'], async (_req, res) => {
   try {
-    await prisma.$queryRaw`SELECT 1`
+    await prisma.$queryRaw`SELECT u.two_factor_enabled,agenda_private.consume_limit('probe',1) FROM public.users u CROSS JOIN agenda_private.replies LIMIT 0`
     res.json({ status: 'ok' })
   } catch {
     res.status(503).json({ status: 'database_unavailable' })
@@ -57,7 +60,7 @@ app.use((error, _req, res, _next) => {
   if (error?.type === 'entity.parse.failed') {
     return res.status(400).json({ error: { message: 'JSON inválido.' } })
   }
-  console.error('[api] erro inesperado:', error)
+  console.error(JSON.stringify({event:'request_error',id:_req.id}))
   return res.status(500).json({ error: { message: 'Erro interno do servidor.' } })
 })
 
@@ -65,14 +68,18 @@ const start = async () => {
   try {
     await prisma.$connect()
   } catch (error) {
-    console.error(`Não foi possível conectar ao PostgreSQL (${config.databaseLabel}): ${error.message}`)
-    console.error('Confira DB_HOST, DB_PORT, DB_USER, DB_PASSWORD, DB_NAME e DB_SSL no .env, e se o servidor aceita conexões desta máquina (pg_hba.conf / firewall).')
+    console.error('Conexão PostgreSQL indisponível.')
     process.exit(1)
   }
-  console.log(`[db] conectado a ${config.databaseLabel}`)
-  const [role] = await prisma.$queryRaw`SELECT rolsuper OR rolbypassrls AS bypass FROM pg_roles WHERE rolname=current_user`
+  console.log('[db] conectado')
+  const [role] = await prisma.$queryRaw`SELECT rolsuper OR rolbypassrls OR rolcreatedb OR rolcreaterole AS bypass, EXISTS(SELECT FROM pg_class WHERE relname='events' AND relowner=current_user::regrole) AS owns FROM pg_roles WHERE rolname=current_user`
   if (!role || role.bypass) throw new Error('A API exige um papel PostgreSQL sem SUPERUSER nem BYPASSRLS.')
+  if (process.env.NODE_ENV==='production') {
+    if(role.owns) throw Error('Runtime proprietário')
+    await verifyTransport()
+  }
   if (config.autoMigrate) await runMigrations()
+  await prisma.$queryRaw`SELECT u.two_factor_enabled,agenda_private.consume_limit('probe',1) FROM public.users u CROSS JOIN agenda_private.replies LIMIT 0`
 
   const server = app.listen(config.port, config.host, () => {
     console.log(`[api] AgendaLec ouvindo em http://${config.host}:${config.port}`)
@@ -89,6 +96,6 @@ const start = async () => {
 }
 
 start().catch(error => {
-  console.error('Falha ao iniciar:', error.message)
+  console.error('Falha ao iniciar. Confira privilégios, migrations e SMTP.')
   process.exit(1)
 })

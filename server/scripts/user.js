@@ -1,39 +1,41 @@
 // Uso:
-//   node scripts/user.js create email@exemplo.com [senha]
-//   node scripts/user.js password email@exemplo.com [nova-senha]
-// Sem senha na linha de comando, ela é pedida no terminal (não fica no histórico).
+//   node scripts/user.js create email@exemplo.com
+//   node scripts/user.js password email@exemplo.com
+import { Writable } from 'node:stream'
 import { randomUUID } from 'node:crypto'
 import readline from 'node:readline/promises'
 import { stdin, stdout } from 'node:process'
 import bcrypt from 'bcryptjs'
 import { prisma } from '../src/db.js'
-import { runMigrations } from '../src/migrate.js'
+import { validPassword } from '../src/security.js'
 
-const [command, rawEmail, rawPassword] = process.argv.slice(2)
-const MIN_PASSWORD_LENGTH = 8
+const [command, rawEmail, unexpected] = process.argv.slice(2)
 const BCRYPT_ROUNDS = 12
 
 const usage = () => {
-  console.error('Uso: node scripts/user.js <create|password> <email> [senha]')
+  console.error('Uso: node scripts/user.js <create|password> <email>')
   process.exitCode = 1
 }
 
 const askPassword = async () => {
-  const rl = readline.createInterface({ input: stdin, output: stdout })
-  try { return await rl.question('Senha: ') } finally { rl.close() }
+  if (!stdin.isTTY) throw new Error('Use um terminal interativo.')
+  const silent = new Writable({write(_chunk,_encoding,done){done()}})
+  const rl = readline.createInterface({ input: stdin, output: silent, terminal:true })
+  stdout.write('Senha (oculta) ')
+  try { return await rl.question('') } finally { rl.close(); stdout.write('\n') }
 }
 
 try {
-  if (!['create', 'password'].includes(command) || !rawEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail)) {
+  if (unexpected !== undefined || !['create', 'password'].includes(command) || !rawEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail)) {
     usage()
   } else {
     const email = rawEmail.trim().toLowerCase()
-    const password = rawPassword ?? await askPassword()
-    if (password.length < MIN_PASSWORD_LENGTH || password.length > 200) {
-      throw new Error('A senha precisa ter entre 8 e 200 caracteres.')
+    const password = await askPassword()
+    if (!validPassword(password)) {
+      throw new Error('Use uma senha não previsível com 12 caracteres ou mais e até 72 bytes.')
     }
 
-    await runMigrations(() => {})
+
     const hash = await bcrypt.hash(password, BCRYPT_ROUNDS)
 
     if (command === 'create') {
@@ -68,7 +70,7 @@ try {
     }
   }
 } catch (error) {
-  console.error(error.message)
+  console.error(error.name==='Error' ? error.message : 'Operação não concluída.')
   process.exitCode = 1
 } finally {
   await prisma.$disconnect()

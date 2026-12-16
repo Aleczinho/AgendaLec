@@ -20,7 +20,7 @@ const assertColumn = (def, column) => {
 
 /** Um filtro do front → condição `where` do Prisma. */
 const condition = (def, filter) => {
-  if (!isObject(filter)) throw new ApiError('Filtro inválido.')
+  if (!isObject(filter) || !Object.hasOwn(filter,'value') || filter.value===undefined || Object.keys(filter).some(k=>!['op','col','value'].includes(k))) throw new ApiError('Filtro inválido.')
   const column = assertColumn(def, filter.col)
   const type = def.types[column]
   const { op, value } = filter
@@ -30,7 +30,7 @@ const condition = (def, filter) => {
     throw new ApiError('Valor inválido para o operador "is".')
   }
   if (op === 'in') {
-    if (!Array.isArray(value)) throw new ApiError('O operador "in" exige uma lista.')
+    if (!Array.isArray(value)||value.length>5000) throw new ApiError('O operador "in" exige uma lista.')
     return { [column]: { in: value.map(item => toDb(type, item)) } } // lista vazia = nenhuma linha
   }
   const known = op === 'eq' || op === 'neq' || Object.hasOwn(COMPARATORS, op)
@@ -53,7 +53,7 @@ const buildWhere = (def, userId, body, { forRead }) => {
   if (body.or != null && !Array.isArray(body.or)) throw new ApiError('Grupos "or" inválidos.')
   for (const filter of body.filters ?? []) parts.push(condition(def, filter))
   for (const group of body.or ?? []) {
-    if (!Array.isArray(group) || group.length === 0) throw new ApiError('Grupo "or" inválido.')
+    if (!Array.isArray(group) || group.length === 0 || group.length>100) throw new ApiError('Grupo "or" inválido.')
     parts.push({ OR: group.map(filter => condition(def, filter)) })
   }
   return { AND: parts }
@@ -116,6 +116,9 @@ const upsertRows = async (delegate, def, userId, body, select, returning) => {
   if (target.length === 0) throw new ApiError('onConflict inválido.')
   target.forEach(column => assertColumn(def, column))
 
+  const unique = { holiday_dates:'user_id,seed_key', routine_rules:'user_id,seed_key',
+    routine_exceptions:'routine_rule_id,occurrence_date', account_options:'user_id' }
+  if (target.join(',') !== 'id' && target.join(',') !== unique[body.table]) throw new ApiError('Chave inválida.')
   const rows = []
   let count = 0
   const insertIgnoringDuplicates = async data => {
@@ -185,6 +188,13 @@ const deleteRows = async (delegate, def, userId, body, select, returning) => {
 
 /** Executa uma operação de /api/db. `client` é o prisma ou o tx de uma transação. */
 export const execute = async (client, userId, body) => {
+  const keys = ['table','op','values','columns','filters','order','or','single','count','onConflict','ignoreDuplicates','limit','offset','returning']
+  if (!isObject(body) || Object.keys(body).some(k => !keys.includes(k)) ||
+      (body.limit !== undefined && (!Number.isSafeInteger(body.limit) || body.limit < 1 || body.limit > MAX_ROWS)) ||
+      (body.offset !== undefined && (!Number.isSafeInteger(body.offset) || body.offset < 0 || body.offset > 1000000)) ||
+      (body.filters?.length > 50 || body.or?.length > 20 || body.order?.length > 10)) {
+    throw new ApiError('Parâmetros inválidos.')
+  }
   const def = Object.hasOwn(TABLES, body.table) ? TABLES[body.table] : undefined
   if (!def) throw new ApiError(`Tabela desconhecida: ${String(body.table)}`, { code: '42P01' })
 
@@ -198,7 +208,7 @@ export const execute = async (client, userId, body) => {
 
   switch (body.op) {
     case 'select': {
-      const take = Number.isInteger(body.limit) && body.limit > 0 ? Math.min(body.limit, MAX_ROWS) : undefined
+      const take = body.limit ?? MAX_ROWS
       const rows = await delegate.findMany({
         where: buildWhere(def, userId, body, { forRead: true }),
         select,

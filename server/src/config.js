@@ -71,7 +71,7 @@ export const config = {
   databaseLabel: env.DATABASE_URL
     ? 'DATABASE_URL'
     : `${env.DB_USER || 'postgres'}@${env.DB_HOST || 'localhost'}:${int(env.DB_PORT, 5432)}/${env.DB_NAME || 'agendalec'}`,
-  autoMigrate: bool(env.DB_AUTO_MIGRATE, true),
+  autoMigrate: bool(env.DB_AUTO_MIGRATE, false),
   authSecret: env.BETTER_AUTH_SECRET || env.JWT_SECRET || '',
   authUrl: env.BETTER_AUTH_URL || '',
   trustedOrigins: [...new Set([env.BETTER_AUTH_TRUSTED_ORIGINS, env.CORS_ORIGIN].flatMap(value => String(value || '').split(',').map(item => item.trim()).filter(Boolean)))],
@@ -83,7 +83,7 @@ export const config = {
 /** Retorna a lista de problemas de configuração que impedem o servidor de subir. */
 export const configProblems = () => {
   const problems = []
-  if (!config.authSecret || config.authSecret.length < 32) {
+  if (!config.authSecret || config.authSecret.length < 32 || config.authSecret.startsWith('COLOQUE_')) {
     problems.push('BETTER_AUTH_SECRET (ou JWT_SECRET legado) precisa ter pelo menos 32 caracteres. Gere com: openssl rand -base64 32')
   }
   if (!config.authUrl) {
@@ -98,6 +98,22 @@ export const configProblems = () => {
   }
   if (!env.DATABASE_URL && !env.DB_HOST) {
     problems.push('Configure DB_HOST (e DB_PORT, DB_USER, DB_PASSWORD, DB_NAME) ou DATABASE_URL no .env.')
+  }
+  for (const origin of [config.authUrl,...config.trustedOrigins]) {
+    try {
+      const url = new URL(origin)
+      if (url.origin !== origin || !['http:', 'https:'].includes(url.protocol) ||
+          (env.NODE_ENV === 'production' && url.protocol !== 'https:')) throw Error()
+    } catch { problems.push('Origem inválida. Use origens exatas e HTTPS em produção.') }
+  }
+  if (env.NODE_ENV === 'production') {
+    const db = new URL(config.databaseUrl)
+    if (config.autoMigrate || !env.BETTER_AUTH_SECRET || /COLOQUE_|troque-/.test(config.authSecret))
+      problems.push('Configure segredo exclusivo e desative migração automática.')
+    if (db.searchParams.get('sslmode') !== 'require' || db.searchParams.get('sslaccept') !== 'strict')
+      problems.push('PostgreSQL exige TLS com certificado válido.')
+    if (!env.SMTP_FROM || !/^smtps?:\/\//.test(env.SMTP_URL ?? '') || env.SMTP_URL.includes('?'))
+      problems.push('Configure SMTP_URL sem parâmetros e SMTP_FROM.')
   }
   return problems
 }
