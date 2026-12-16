@@ -24,7 +24,7 @@ supabase start --network-id agenda-local-only -x studio,postgres-meta,logflare,v
 docker ps --format '{{.Names}} {{.Ports}}'
 ```
 
-Nesta versão do Docker Desktop a opção da rede não bastou. Se houver portas publicadas em todas as interfaces, antes do primeiro cadastro use `node scripts/local-bind.cjs` apenas nessa stack de desenvolvimento. Esse utilitário para Windows recria os contêineres de entrada, correio e banco, preserva o volume e deixa os originais parados com sufixo _offline. Não inicie os originais nem compartilhe o volume entre dois processos PostgreSQL. Verifique as portas novamente antes de prosseguir. Ao recriar a stack, trate eventuais conflitos de nomes manualmente.
+Se houver portas de desenvolvimento publicadas em todas as interfaces, restrinja-as a 127.0.0.1 e verifique as portas novamente antes do primeiro cadastro.
 
 Em uma instalação nova, configure o arquivo ignorado de desenvolvimento com VITE_SUPABASE_URL apontando para http://127.0.0.1:55421 e as variáveis VITE_SUPABASE_PUBLISHABLE_KEY e VITE_SUPABASE_ANON_KEY com a chave pública local obtida da CLI. Nunca copie chaves de serviço para o navegador. Para uma instalação local já inicializada, use `supabase migration up --local` e confira o destino antes de qualquer mudança. Não execute reset.
 
