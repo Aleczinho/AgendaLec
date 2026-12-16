@@ -1,7 +1,7 @@
 const {chromium}=require('playwright-core')
 const {AxeBuilder}=require('@axe-core/playwright')
 const assert=require('node:assert/strict')
-const origin='http://127.0.0.1:5173'
+const origin=process.env.QA_ORIGIN || 'http://127.0.0.1:5187'
 const admin=process.argv[2]==='admin'
 async function test(email,password){
  const browser=await chromium.launch({channel:'chrome'})
@@ -12,7 +12,7 @@ async function test(email,password){
  p.setDefaultTimeout(6500)
  p.on('pageerror',e=>console.log('page error',e.name))
  p.on('response',r=>{if(r.status()>=400)console.log('HTTP',r.status(),new URL(r.url()).pathname)})
- await ctx.route('**/*',r=>['127.0.0.1:5173','127.0.0.1:55421'].includes(new URL(r.request().url()).host)?r.continue():r.abort())
+ await ctx.route('**/*',r=>['127.0.0.1:5173','127.0.0.1:5187'].includes(new URL(r.request().url()).host)?r.continue():r.abort())
  const go=async path=>{step=path;await p.goto(origin+'/'+path);await p.locator('main h1').first().waitFor();await p.waitForTimeout(300)}
  const click=name=>p.getByRole('button',{name,exact:true}).first().click()
  const auth=async path=>{
@@ -22,7 +22,7 @@ async function test(email,password){
  await p.waitForSelector('.platform-nav')
  console.log(path,'ok')
  }
- if(!admin){
+ if(!admin && process.argv[2]!=='fixture'){
  await auth('register')
  await p.click('.logout-button')
  await p.waitForSelector('#email')
@@ -101,7 +101,7 @@ async function test(email,password){
  await go('settings')
  await p.check('input[value="escuro"]')
  await p.check('input[value="verde"]')
- assert.equal(await p.locator('.theme-preview.dark').getAttribute('data-palette'),'verde')
+ assert.equal(await p.locator('.theme-preview[data-theme="escuro"]').getAttribute('data-palette'),'verde')
  await go('overview')
  await p.setViewportSize({width:390,height:844})
  await click('Mais')
@@ -116,6 +116,10 @@ if(admin){
  console.log('Digite o e-mail e a senha locais separados por espaço, sem eco, e pressione Enter')
  let input=''
  process.stdin.on('data',chunk=>{if(chunk.includes(3)) process.exit(1); input+=chunk;if(/[\r\n]/.test(input)){process.stdin.pause();const [email,...parts]=input.trim().split(' ');test(email,parts.join(' '))}})
+}else if(process.argv[2]==='fixture'){
+ const {QA_EMAIL,QA_PASSWORD}=process.env
+ assert(/^visual-[\da-f-]+@example.org$/.test(QA_EMAIL)&&QA_PASSWORD)
+ test(QA_EMAIL,QA_PASSWORD)
 }else{
  const email='qa-'+crypto.randomUUID()+'@example.org'
  console.log('fixture',email)
