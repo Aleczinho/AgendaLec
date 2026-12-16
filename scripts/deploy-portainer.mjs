@@ -71,26 +71,42 @@ function buildDeployContent() {
   return out
 }
 
+const API_TIMEOUT = Number(process.env.PORTAINER_API_TIMEOUT_SECONDS || 600) * 1000
+
 async function api(path, { method = 'GET', body } = {}) {
   const headers = { 'X-API-Key': API_KEY, Accept: 'application/json' }
   if (body !== undefined) headers['Content-Type'] = 'application/json'
-  const res = await fetch(BASE + path, {
-    method,
-    headers,
-    body: body === undefined ? undefined : JSON.stringify(body),
-    signal: AbortSignal.timeout(60_000),
-  })
-  const text = await res.text()
-  let data
-  try {
-    data = text ? JSON.parse(text) : null
-  } catch {
-    data = text
+  let lastError
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    try {
+      const res = await fetch(BASE + path, {
+        method,
+        headers,
+        body: body === undefined ? undefined : JSON.stringify(body),
+        signal: AbortSignal.timeout(API_TIMEOUT),
+      })
+      const text = await res.text()
+      let data
+      try {
+        data = text ? JSON.parse(text) : null
+      } catch {
+        data = text
+      }
+      if (!res.ok) {
+        fail(`${method} ${path} -> HTTP ${res.status}: ${typeof data === 'string' ? data.slice(0, 300) : JSON.stringify(data).slice(0, 300)}`)
+      }
+      return data
+    } catch (err) {
+      // Erros de rede/timeout tem retry; falhas HTTP (fail acima) lancam e nao sao capturadas.
+      if (err && err.name === 'Error' && /HTTP \d+/.test(err.message)) throw err
+      lastError = err
+      if (attempt < 3) {
+        info(`Tentativa ${attempt} falhou (${err.code || err.name}); nova tentativa em ${attempt * 5}s.`)
+        await new Promise((r) => setTimeout(r, attempt * 5_000))
+      }
+    }
   }
-  if (!res.ok) {
-    fail(`${method} ${path} -> HTTP ${res.status}: ${typeof data === 'string' ? data.slice(0, 300) : JSON.stringify(data).slice(0, 300)}`)
-  }
-  return data
+  fail(`${method} ${path} falhou apos 3 tentativas: ${lastError && lastError.message}`)
 }
 
 async function resolveEndpointId() {
