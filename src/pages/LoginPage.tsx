@@ -11,6 +11,8 @@ interface LoginPageProps {
 }
 
 export const LoginPage = ({ initialMode = 'login' }: LoginPageProps) => {
+  const [challenge,setChallenge] = useState<'totp'|'backup'|null>(null)
+  const [code,setCode] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [mode, setMode] = useState<'login' | 'register' | 'reset'>(initialMode)
@@ -29,6 +31,18 @@ export const LoginPage = ({ initialMode = 'login' }: LoginPageProps) => {
     setIsLoading(true)
 
     try {
+      if (challenge) {
+        const result = challenge==='totp'
+          ? await authClient.twoFactor.verifyTotp({code:code.trim()})
+          : await authClient.twoFactor.verifyBackupCode({code:code.trim()})
+        if(result.error) {setErrorMessage('Código inválido ou expirado. Confira ou entre novamente.');return}
+        window.location.replace('/calendar')
+        return
+      }
+      if ((token || mode==='register') && (new TextEncoder().encode(password).length>72 || [...password].length<12)) {
+        setErrorMessage('Use pelo menos 12 caracteres e até 72 bytes.')
+        return
+      }
       if (token) {
         const result = await authClient.resetPassword({ token, newPassword: password })
         if (result.error) {
@@ -50,7 +64,11 @@ export const LoginPage = ({ initialMode = 'login' }: LoginPageProps) => {
           setNotice('Cadastro realizado. Verifique seu e-mail para confirmar a conta.')
         }
       } else {
-        await login(email, password)
+        if (!await login(email, password)) {
+          setPassword('')
+          setChallenge('totp')
+          return
+        }
         navigate('/calendar', { replace: true })
       }
     } catch (error) {
@@ -60,7 +78,7 @@ export const LoginPage = ({ initialMode = 'login' }: LoginPageProps) => {
     }
   }
 
-  const title = token ? 'Escolha sua nova senha' : mode === 'register' ? 'Criar conta' : mode === 'reset' ? 'Redefinir senha' : 'Entrar'
+  const title = challenge ? 'Verifique seu acesso' : token ? 'Escolha sua nova senha' : mode === 'register' ? 'Criar conta' : mode === 'reset' ? 'Redefinir senha' : 'Entrar'
 
   return (
     <section className="auth-page">
@@ -68,11 +86,17 @@ export const LoginPage = ({ initialMode = 'login' }: LoginPageProps) => {
         <div className="auth-card-heading">
           <p className="eyebrow">{mode === 'register' ? 'Comece agora' : mode === 'reset' ? 'Recuperação segura' : 'Bem-vindo de volta'}</p>
           <h1>{title}</h1>
-          <p>{token ? 'Use pelo menos oito caracteres.' : mode === 'register' ? 'Crie sua conta para organizar sua rotina.' : mode === 'reset' ? 'Informe seu e-mail para receber as instruções.' : 'Entre para continuar sua organização.'}</p>
+          <p>{challenge ? 'Informe o código do autenticador ou use um código de recuperação.' : token ? 'Use pelo menos 12 caracteres e até 72 bytes.' : mode === 'register' ? 'Crie sua conta para organizar sua rotina.' : mode === 'reset' ? 'Informe seu e-mail para receber as instruções.' : 'Entre para continuar sua organização.'}</p>
         </div>
 
         <form onSubmit={handleSubmit} onChange={() => setErrorMessage('')} className="auth-form">
-          {!token && <div className="auth-field">
+          {challenge && <div className="auth-field">
+            <label htmlFor="otp">{challenge==='totp'?'Código do autenticador':'Código de recuperação'}</label>
+            <Input id="otp" autoComplete="one-time-code" inputMode={challenge==='totp'?'numeric':'text'} required value={code} onChange={e=>setCode(e.target.value)}/>
+            <button type="button" className="text-primary" onClick={()=>{setChallenge(challenge==='totp'?'backup':'totp'); setCode('');setErrorMessage('')}}>{challenge==='totp'?'Usar código de recuperação':'Usar autenticador'}</button>
+            <button type="button" className="text-primary" onClick={()=>{setChallenge(null);setCode('');setErrorMessage('')}}>Voltar ao login</button>
+          </div>}
+          {!challenge && !token && <div className="auth-field">
             <label htmlFor="email">E-mail</label>
             <Input
               id="email"
@@ -85,7 +109,7 @@ export const LoginPage = ({ initialMode = 'login' }: LoginPageProps) => {
             />
           </div>}
 
-          {mode !== 'reset' && (
+          {!challenge && mode !== 'reset' && (
             <div className="auth-field">
               <label htmlFor="password">Senha</label>
               <Input
@@ -95,7 +119,7 @@ export const LoginPage = ({ initialMode = 'login' }: LoginPageProps) => {
                 value={password}
                 onChange={event => setPassword(event.target.value)}
                 autoComplete={token || mode === 'register' ? 'new-password' : 'current-password'}
-                minLength={mode === 'login' && !token ? 1 : 8}
+                minLength={mode === 'login' && !token ? 1 : 12}
                 aria-describedby={strength ? 'password-strength' : undefined}
                 required
               />
@@ -124,7 +148,7 @@ export const LoginPage = ({ initialMode = 'login' }: LoginPageProps) => {
         </form>
 
         <div className="auth-links">
-          {!token && mode === 'login' && (
+          {!challenge && !token && mode === 'login' && (
             <>
               <button type="button" className="text-primary" disabled={isLoading} onClick={() => {
                 setErrorMessage('')

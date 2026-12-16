@@ -37,7 +37,7 @@
   --color-text-secondary: light-dark(#625346, #bdb0a3);
   --category-default: #80593f;
   --color-primary: light-dark(var(--category-default), #c6a17f);
-  --color-elevated: light-dark(#fff, #302923);
+  --color-elevated: light-dark(color-mix(in srgb, var(--color-surface) 70%, white), #302923);
   --ink: #191613;
 }
 
@@ -50,7 +50,7 @@
   --color-text-secondary: light-dark(#5f566b, #b3aabd);
   --category-default: #6b4d99;
   --color-primary: light-dark(var(--category-default), #bca6e5);
-  --color-elevated: light-dark(#fff, #2d2838);
+  --color-elevated: light-dark(color-mix(in srgb, var(--color-surface) 70%, white), #2d2838);
   --ink: #17151d;
 }
 
@@ -63,7 +63,7 @@
   --color-text-secondary: light-dark(#515f50, #a8b7a5);
   --category-default: #436341;
   --color-primary: light-dark(var(--category-default), #a3c09a);
-  --color-elevated: light-dark(#fff, #29362b);
+  --color-elevated: light-dark(color-mix(in srgb, var(--color-surface) 70%, white), #29362b);
   --ink: #141a16;
 }
 
@@ -76,7 +76,7 @@
   --color-text-secondary: light-dark(#526076, #a5b4c8);
   --category-default: #416184;
   --color-primary: light-dark(var(--category-default), #9bb8de);
-  --color-elevated: light-dark(#fff, #283445);
+  --color-elevated: light-dark(color-mix(in srgb, var(--color-surface) 70%, white), #283445);
   --ink: #141923;
 }
 
@@ -89,7 +89,7 @@
   --color-text-secondary: light-dark(#68505c, #c7acb8);
   --category-default: #8b435c;
   --color-primary: light-dark(var(--category-default), #e8a6b7);
-  --color-elevated: light-dark(#fff, #392831);
+  --color-elevated: light-dark(color-mix(in srgb, var(--color-surface) 70%, white), #392831);
   --ink: #1c1519;
 }
 
@@ -102,7 +102,7 @@
   --color-text-secondary: light-dark(#674f54, #cbaeb2);
   --category-default: #813748;
   --color-primary: light-dark(var(--category-default), #e794a2);
-  --color-elevated: light-dark(#fff, #37272b);
+  --color-elevated: light-dark(color-mix(in srgb, var(--color-surface) 70%, white), #37272b);
   --ink: #1c1416;
 }
 
@@ -115,7 +115,7 @@
   --color-text-secondary: light-dark(#695144, #cbb4a5);
   --category-default: #8d431f;
   --color-primary: light-dark(var(--category-default), #efa477);
-  --color-elevated: light-dark(#fff, #3a2b22);
+  --color-elevated: light-dark(color-mix(in srgb, var(--color-surface) 70%, white), #3a2b22);
   --ink: #1d1613;
 }
 

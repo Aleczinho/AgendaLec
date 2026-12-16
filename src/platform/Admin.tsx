@@ -17,7 +17,7 @@ const features: Record<string,string> = {
 }
 const actions: Record<string,string> = {
   suspend: 'Suspender', restore: 'Reativar', promote: 'Promover a administrador', demote: 'Retirar cargo de administrador',
-  allow_roles: 'Permitir gestão de cargos', deny_roles: 'Retirar gestão de cargos',
+  support:'Atribuir suporte',
   allow_settings: 'Permitir ajustes globais', deny_settings: 'Retirar ajustes globais',
   revoke: 'Exigir novo login', publish: 'Publicação', archive: 'Arquivamento',
   enable: 'Ativar', disable: 'Desativar', bootstrap: 'Primeiro administrador',
@@ -33,13 +33,17 @@ const stamp = (date: string | null) => date ? new Date(date).toLocaleString('pt-
 
 export default function Admin() {
   const { section = 'metrics' } = useParams()
-  const current = Object.hasOwn(sections, section) ? section as keyof typeof sections : 'metrics'
+  const {permissions,role}=useAccess()
+  const required:Record<keyof typeof sections,string>={metrics:'dashboard',system:'dashboard',users:'users.read',flags:'features.read',announcements:'bulletins.publish',feedback:'requests.read',audit:'audit.read'}
+  const visible=(Object.keys(sections) as (keyof typeof sections)[]).filter(key=>permissions.includes(required[key]))
+  const current=visible.find(key=>key===section)??visible[0]
+  if(!current) return <Link to="/security">Verificar segurança da conta</Link>
   return <div className="admin-area">
     <aside>
       <div className="brand-lockup"><ShieldCheck size={24}/>AgendaLec</div>
-      <p className="eyebrow">Administração</p>
-      <nav aria-label="Administração">{Object.entries(sections).map(([key,label]) =>
-        <NavLink key={key} to={'/admin/' + key} className={'sidebar-link' + (key === current ? ' is-active' : '')}>{label}</NavLink>)}</nav>
+      <p className="eyebrow">Administração · {role}</p>
+      <nav aria-label="Administração">{visible.map(key =>
+        <NavLink key={key} to={'/admin/' + key} className={'sidebar-link' + (key === current ? ' is-active' : '')}>{sections[key]}</NavLink>)}</nav>
       <Link className="sidebar-link" to="/overview"><ArrowLeft size={16}/> Espaço pessoal</Link>
     </aside>
     <main className="studio"><h1>{sections[current]}</h1>
@@ -82,15 +86,16 @@ function ConsoleSection({ section }: { section: keyof typeof sections }) {
     event.preventDefault()
     if(!pending)return
     const {operation,target}=pending
+    const password = String(new FormData(event.currentTarget).get('password'))
     const justification = String(new FormData(event.currentTarget).get('reason')).trim()
     if(justification.length<3){setError('Informe o motivo da alteração.');return}
     setBusy(true)
     setMessage('')
     const result = operation === 'revoke'
-      ? await db.rpc('agenda_revoke',{target_id:target,justification})
+      ? await db.rpc('agenda_revoke',{target_id:target,justification,password})
       : operation === 'enable' || operation === 'disable'
-      ? await db.rpc('agenda_switch',{ feature:target, turn_on:operation === 'enable', justification })
-      : await db.rpc('agenda_manage',{ target_id:target, operation, justification })
+      ? await db.rpc('agenda_switch',{ feature:target, turn_on:operation === 'enable', justification, password })
+      : await db.rpc('agenda_manage',{ target_id:target, operation, justification, password })
     setBusy(false)
     if (result.error) setError('Operação recusada. Verifique as permissões e a proteção do último gestor.')
     else {
@@ -109,6 +114,7 @@ function ConsoleSection({ section }: { section: keyof typeof sections }) {
         <p>{pending.label}</p>
         {pending.operation==='revoke'&&<p>A conta precisará entrar novamente para acessar os dados do AgendaLec.</p>}
         <label>Justificativa<input className="input" name="reason" required minLength={3} maxLength={240} autoComplete="off"/></label>
+        <label>Confirme sua senha<input className="input" type="password" name="password" required autoComplete="current-password"/></label>
         <small>O motivo ficará na auditoria. Não inclua senhas nem informações pessoais.</small>
         {error&&<p role="alert" className="inline-error">{error}</p>}
         <div className="tools">
@@ -120,7 +126,7 @@ function ConsoleSection({ section }: { section: keyof typeof sections }) {
     {paged && <div className="row">
       <input className="input" aria-label="Pesquisar" maxLength={120} placeholder={section === 'users' ? 'Nome, e-mail ou ID' : 'Ação, ator ou ID'} value={query} onChange={e=>{setQuery(e.target.value);setPage(0)}}/>
       {section === 'users' && <select className="select" aria-label="Filtrar contas" value={filter} onChange={e=>{setFilter(e.target.value);setPage(0)}}>
-        <option value="">Todas as contas</option><option value="ADMIN">Administradores</option><option value="USER">Usuários</option>
+        <option value="">Todas as contas</option><option value="SUPPORT">Suporte</option><option value="SUPER_ADMIN">Administradores principais</option><option value="ADMIN">Administradores</option><option value="USER">Usuários</option>
         <option value="active">Habilitadas</option><option value="suspended">Suspensas</option>
       </select>}
       {section==='users'&&<select className="select" aria-label="Ordenar" value={sort} onChange={e=>{setSort(e.target.value);setPage(0)}}>
@@ -131,30 +137,53 @@ function ConsoleSection({ section }: { section: keyof typeof sections }) {
     {message && <p role="status" className="text-success">{message}</p>}
     {!data && !error && <p role="status">Consultando…</p>}
     {Array.isArray(data) && !data.length && <p>Nenhum resultado.</p>}
-    {metrics && section === 'metrics' && <div className="stats">
-      {Object.entries({'Contas':metrics.total,'Habilitadas':metrics.enabled,'Suspensas':metrics.total-metrics.enabled,
-        'Cadastros em 7 dias':metrics.new,'Contas com login em 7 dias':metrics.logins,'Admins ativos':metrics.admins,'Solicitações abertas':metrics.feedback})
-        .map(([key,value])=><div key={key}><small>{key}</small><strong>{value}</strong></div>)}
-    </div>}
+    {metrics && section === 'metrics' && <>
+      <div className="stats">
+        {Object.entries({'Contas cadastradas':metrics.total,'Contas habilitadas':metrics.enabled,
+          'Solicitações em aberto':metrics.feedback,'Contas suspensas':metrics.total-metrics.enabled})
+          .map(([key,value])=><div key={key}><small>{key}</small><strong>{value.toLocaleString('pt-BR')}</strong></div>)}
+      </div>
+      <details className="entry">
+        <summary>Atividade nos últimos 7 dias</summary>
+        <p>Novas contas · {metrics.new}</p><p>Contas que entraram · {metrics.logins}</p>
+      </details>
+      <h2>Saúde da infraestrutura</h2>
+      <p>API e PostgreSQL responderam em {stamp(metrics.checked)}.</p>
+      <Link to="/admin/system">Ver detalhes do sistema</Link>
+      <h2>Gerenciamento</h2>
+      <div className="admin-shortcuts">
+        <Link to="/admin/users">Usuários e cargos</Link>
+        <Link to="/admin/feedback">Solicitações de suporte</Link>
+        {access.permissions.includes('audit.read') && <Link to="/admin/audit">Auditoria de segurança</Link>}
+      </div>
+      <details className="entry">
+        <summary>Permissões desta sessão · {access.role}</summary>
+        <p>Consultar contas, suspender usuários, revogar sessões, atender solicitações e publicar comunicados.</p>
+        {access.permissions.includes('features.manage') && <p>Alterar funcionalidades globais.</p>}
+        {access.permissions.includes('roles.assign') && <p>Atribuir cargos de suporte e administração.</p>}
+        {access.permissions.includes('audit.read') && <p>Consultar a auditoria administrativa.</p>}
+        <small>O cargo não dá acesso às agendas privadas de outras pessoas.</small>
+      </details>
+    </>}
     {metrics && section === 'system' && <>
       <h2>API e banco de dados</h2><p>Consulta respondida em {stamp(metrics.checked)}.</p>
+      <p>Autenticação e sessão verificadas para esta consulta.</p>
+      <p>Monitoramento de SMTP e backups indisponível.</p>
       <button className="btn btn-secondary" onClick={()=>refresh(v=>v+1)}>Verificar novamente</button>
     </>}
     {section === 'users' && (data as Account[] | undefined)?.map(a=>{
       const options = []
-      if(a.role === 'USER' || access.manage_roles) options.push(a.suspended ? 'restore':'suspend')
-      if(access.manage_roles) {
-        options.push('revoke')
-        options.push(a.role === 'ADMIN'?'demote':'promote')
-        if(a.role==='ADMIN') {
-          options.push(a.manage_roles?'deny_roles':'allow_roles')
-          if(access.manage_settings) options.push(a.manage_settings?'deny_settings':'allow_settings')
-        }
+      if(a.role!=='SUPER_ADMIN' && (a.role==='USER'||access.manage_roles)) options.push(a.suspended?'restore':'suspend','revoke')
+      if(access.manage_roles && a.role!=='SUPER_ADMIN') {
+        if(a.role!=='USER') options.push('demote')
+        if(a.role!=='SUPPORT') options.push('support')
+        if(a.role!=='ADMIN') options.push('promote')
+        else options.push(a.manage_settings?'deny_settings':'allow_settings')
       }
       return <details className="entry" key={a.id}>
         <summary>{a.display_name || a.email} · {a.role} · {a.suspended?'Suspensa':'Habilitada'}</summary>
         <p>{a.email}</p><small>{a.id}</small><small>Cadastro {stamp(a.created_at)} · Último login {stamp(a.last_sign_in_at)}</small>
-        {a.role==='ADMIN'&&<small>Gestão de cargos · {a.manage_roles?'Sim':'Não'} · Ajustes globais · {a.manage_settings?'Sim':'Não'}</small>}
+        {a.role==='ADMIN'&&<small>Ajustes globais · {a.manage_settings?'Sim':'Não'}</small>}
         {a.id===user?.id&&<small>Sua conta · alterações administrativas próprias bloqueadas</small>}
         {a.id!==user?.id && <div className="tools">{options.map(op=>
           <button className="btn btn-secondary" key={op} disabled={busy} onClick={()=>{setError('');setPending({operation:op,target:a.id,label:a.email})}}>{actions[op]}</button>)}</div>}

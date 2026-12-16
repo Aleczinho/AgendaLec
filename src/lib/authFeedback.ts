@@ -4,6 +4,7 @@ export function authErrorMessage(error: unknown, login: boolean) {
     status?: number
     message?: string
   }
+  if (code === 'PASSWORD_POLICY') return 'Use pelo menos 12 caracteres e até 72 bytes. Evite senhas comuns.'
   if (status === 429 || /too many requests|rate limit/i.test(message ?? '')) {
     return 'Muitas tentativas. Aguarde alguns minutos e tente novamente.'
   }
@@ -20,8 +21,9 @@ export function authErrorMessage(error: unknown, login: boolean) {
 }
 
 export function passwordStrength(password: string, email: string) {
-  if (!password) return { level: 0, label: '', hint: 'Use pelo menos 8 caracteres.' }
-  if (password.length < 8) return { level: 1, label: 'Fraca', hint: 'Use pelo menos 8 caracteres.' }
+  if (!password) return { level: 0, label: '', hint: 'Use pelo menos 12 caracteres.' }
+  if (new TextEncoder().encode(password).length>72) return {level:1,label:'Longa demais',hint:'O limite é de 72 bytes. Acentos e emojis podem ocupar mais de um byte.'}
+  if ([...password].length < 12) return { level: 1, label: 'Fraca', hint: 'Use pelo menos 12 caracteres.' }
 
   const normalized = password.toLowerCase().replace(/[\s\p{P}\p{S}]/gu, '')
   const name = email.split('@')[0].toLowerCase().replace(/[\s\p{P}\p{S}]/gu, '')

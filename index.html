@@ -5,13 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="description" content="AgendaLec - Sistema de gerenciamento de agendas pessoais" />
     <title>AgendaLec - Minha Agenda Pessoal</title>
-    <script>
-      const root = document.documentElement
-      try {
-        root.dataset.theme = localStorage.getItem('agendalec_theme') || 'automatico'
-        root.dataset.palette = localStorage.getItem('agendalec_palette') || 'areia'
-      } catch {}
-    </script>
+    <script src="/theme.js"></script>
     <link rel="stylesheet" href="/src/styles/tokens.css" />
   </head>
   <body>

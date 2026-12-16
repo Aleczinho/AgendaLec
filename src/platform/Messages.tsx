@@ -70,6 +70,7 @@ export default function Messages({ admin=false, announcements=false }:{admin?:bo
       <strong>{m.title||m.category}</strong>
       <small>{new Date(m.published_at||m.created_at||'').toLocaleString('pt-BR')} · {m.status||(m.archived?'Arquivado':m.expires_at&&Date.parse(m.expires_at)<Date.now()?'Expirado':'Publicado')}</small>
       <p>{m.body}</p>
+      {m.status&&<Replies id={m.id} canReply={admin&&m.status!=='Encerrado'} />}
       {admin&&m.user_id&&<small>Conta · {m.user_id}</small>}
       {admin&&!m.archived&&m.status!=='Encerrado'&&<button className="btn btn-secondary"
         onClick={()=>void moderate(m.id,announcements?'archive':m.status==='Recebido'?'Em análise':'Encerrado')}>
@@ -79,4 +80,35 @@ export default function Messages({ admin=false, announcements=false }:{admin?:bo
     <div className="tools"><button className="btn" disabled={!page} onClick={()=>setPage(page-1)}>Anterior</button>
       {page+1}<button className="btn" disabled={rows.length<20} onClick={()=>setPage(page+1)}>Próxima</button></div>
   </section>
+}
+
+function Replies({id,canReply}:{id:string,canReply:boolean}) {
+  const [items,setItems]=useState<Array<{body:string,created_at:string}>>([])
+  const [status,setStatus]=useState('')
+  const [busy,setBusy]=useState(false)
+  async function load(){
+    const result=await db.rpc('agenda_replies',{resource:id})
+    if(result.error) setStatus('Não foi possível carregar as respostas.')
+    else {setItems(result.data);setStatus(result.data.length?'':'Nenhuma resposta até agora.')}
+  }
+  async function respond(event:FormEvent<HTMLFormElement>){
+    event.preventDefault()
+    const form=event.currentTarget
+    const message=String(new FormData(form).get('message')).trim()
+    if(!message)return
+    setBusy(true)
+    const result=await db.rpc('agenda_reply',{resource:id,message})
+    if(result.error)setStatus('Não foi possível responder. Verifique se o atendimento ainda está aberto.')
+    else {form.reset();await load()}
+    setBusy(false)
+  }
+  return <details onToggle={event=>{if(event.currentTarget.open) void load()}}>
+    <summary>Respostas do suporte</summary>
+    {canReply&&<form onSubmit={respond}>
+      <label>Resposta ao solicitante<textarea name="message" className="input" required maxLength={2000}/></label>
+      <button disabled={busy} className="btn btn-primary">Enviar resposta</button>
+    </form>}
+    <p role="status">{status}</p>
+    {items.map((item,i)=><article key={i}><small>{new Date(item.created_at).toLocaleString('pt-BR')}</small><p>{item.body}</p></article>)}
+  </details>
 }

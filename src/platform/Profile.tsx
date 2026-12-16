@@ -8,7 +8,7 @@ import { collect,today } from './planner'
 
 export default function Profile(){
   const {user,email,displayName}=useAuth()
-  const {role,flags}=useAccess()
+  const {role,flags,permissions}=useAccess()
   const [notice,setNotice]=useState('')
   const [busy,setBusy]=useState(false)
   const zone=Intl.DateTimeFormat().resolvedOptions().timeZone
@@ -18,7 +18,7 @@ export default function Profile(){
     const fd=new FormData(form)
     setBusy(true)
     const {error}=fd.has('password')
-      ?await authClient.changePassword({currentPassword:String(fd.get('current')),newPassword:String(fd.get('password'))})
+      ?await authClient.changePassword({revokeOtherSessions:true,currentPassword:String(fd.get('current')),newPassword:String(fd.get('password'))})
       :await db.from('profiles').upsert({id:user!.id,display_name:String(fd.get('name')).trim(),timezone:zone})
     setNotice(error?'Não foi possível salvar. Confira os campos.':'Dados atualizados.')
     if(!error&&fd.has('password'))form.reset()
@@ -50,20 +50,21 @@ export default function Profile(){
   }
   return <section className="studio">
     <header className="row spread"><h1>Minha conta</h1>
-      {role==='ADMIN'&&<Link className="btn btn-secondary" to="/admin">Abrir administração</Link>}
+      {permissions.includes('requests.read')&&<Link className="btn btn-secondary" to="/admin">Abrir administração</Link>}
     </header>
     <form className="panel" onSubmit={submit}>
-      <strong>{email}</strong><small>{role==='ADMIN'?'Administrador':'Usuário'} · Português · Fuso do dispositivo {zone}</small>
+      <strong>{email}</strong><small>{{USER:'Usuário',SUPPORT:'Suporte',ADMIN:'Administrador',SUPER_ADMIN:'Administrador principal'}[role]} · Português · Fuso do dispositivo {zone}</small>
       <label>Nome de exibição<input key={displayName} name="name" className="input" required maxLength={80} defaultValue={displayName??''}/></label>
       <div className="tools"><button className="btn btn-primary" disabled={busy}>Salvar perfil</button>
         <Link className="btn btn-secondary" to="/settings">Aparência e calendário</Link>
         <Link className="btn btn-secondary" to="/notifications">Lembretes</Link></div>
     </form>
     <section className="panel">
-      <details><summary>Alterar senha</summary>
+      <Link to="/security">Segurança e dispositivos</Link>
+      <details id="password" open={window.location.hash==='#password'}><summary>Alterar senha</summary>
         <form onSubmit={submit}>
           <label>Senha atual<input name="current" autoComplete="current-password" className="input" type="password" required/></label>
-          <label>Nova senha<input name="password" autoComplete="new-password" className="input" type="password" minLength={8} required/></label>
+          <label>Nova senha<input name="password" autoComplete="new-password" className="input" type="password" minLength={12} placeholder="12 caracteres ou mais, até 72 bytes" required/></label>
           <button disabled={busy} className="btn btn-primary">Atualizar senha</button>
         </form>
       </details>

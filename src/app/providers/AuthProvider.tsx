@@ -9,7 +9,7 @@ interface AuthContextValue {
   displayName: string | null
   email: string | null
   loading: boolean
-  login: (email: string, password: string) => Promise<void>
+  login: (email: string, password: string) => Promise<boolean>
   logout: () => Promise<void>
   signUp: (email: string, password: string) => Promise<boolean>
 }
@@ -77,7 +77,9 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const login = async (email: string, password: string) => {
     const result = await authClient.signIn.email({ email: email.trim().toLowerCase(), password })
     if (result.error) throwAuthError(result.error)
+    if (result.data && 'twoFactorRedirect' in result.data && result.data.twoFactorRedirect) return false
     await sessionState.refetch()
+    return true
   }
 
   const logout = async () => {
@@ -94,7 +96,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     })
     if (result.error) throwAuthError(result.error)
     await sessionState.refetch()
-    return true
+    return Boolean(result.data && 'authenticated' in result.data && result.data.authenticated)
   }
 
   return (

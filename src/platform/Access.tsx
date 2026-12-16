@@ -4,7 +4,8 @@ import { db } from '@/lib/api'
 import './platform.css'
 
 type Access = {
-  role: 'USER' | 'ADMIN'
+  role: 'USER' | 'ADMIN' | 'SUPER_ADMIN' | 'SUPPORT'
+  permissions:string[]
   suspended: boolean
   revoked?: boolean
   manage_roles: boolean
@@ -13,7 +14,7 @@ type Access = {
   available: boolean
 }
 const restricted: Access = {
-  role: 'USER', suspended: false, manage_roles: false, manage_settings: false, flags: {}, available: false,
+  role: 'USER', permissions:[], suspended: false, manage_roles: false, manage_settings: false, flags: {}, available: false,
 }
 const Context = createContext(restricted)
 export const useAccess = () => useContext(Context)
@@ -30,7 +31,7 @@ export function AccessProvider({ children }: { children: ReactNode }) {
       const request = ++revision
       const { data, error } = await db.rpc('agenda_access')
       if (!active || request !== revision) return
-      setAccess({ id, data: error || !data ? restricted : { ...data, available: true } })
+      setAccess({ id, data: error || !data ? restricted : { ...data, permissions:data.permissions??[], available: true } })
     }
     void check()
     const timer = window.setInterval(check, 30000)

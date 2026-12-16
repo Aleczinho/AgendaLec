@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import { patchPreferences } from '@/services/preferences'
 import { useEffect, useState } from 'react'
 import { isPalette, isTheme, palettes, themes, useTheme, type AccentPalette, type Theme } from '@/app/providers/ThemeProvider'
@@ -105,7 +106,7 @@ export const SettingsPage = ({ userId }: SettingsPageProps) => {
 
   return (
     <section className="settings-page">
-      <header className="page-heading"><h1>Configurações</h1></header>
+      <header className="page-heading"><h1>Configurações</h1><Link className="btn btn-secondary" to="/security">Segurança da conta</Link></header>
       <form onSubmit={event => { event.preventDefault(); void handleSave() }}
         onChange={() => { setMessage(''); setErrorMessage('') }}>
         <fieldset disabled={isLoading} className="preferences">

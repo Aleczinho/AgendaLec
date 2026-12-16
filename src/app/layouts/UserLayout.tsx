@@ -13,6 +13,7 @@ const primary = [
   { to: '/tasks', label: 'Tarefas', icon: ListChecks },
 ]
 const extra = [
+  { to:'/security',label:'Segurança',icon:ShieldCheck },
   { to: '/flow', label: 'Flow do dia', icon: Activity },
   { to: '/routine', label: 'Rotina', icon: CalendarClock },
   { to: '/habits', label: 'Hábitos', icon: Repeat },
@@ -31,10 +32,10 @@ const UserLayout = () => {
   const navigate = useNavigate()
   const [logoutError, setLogoutError] = useState('')
   const [collapsed, setCollapsed] = useState(false)
-  const {available,role,flags}=useAccess()
+  const {available,permissions,flags}=useAccess()
   const [menu,setMenu]=useState<'more'|'tools'|'create'|null>(null)
-  const secondary=extra.filter(entry=>available?flags[entry.to.slice(1)]!==false:['/routine','/settings'].includes(entry.to))
-  if(role==='ADMIN') secondary.push({to:'/admin',label:'Administração',icon:ShieldCheck})
+  const secondary=extra.filter(entry=>available?flags[entry.to.slice(1)]!==false:['/routine','/settings','/security'].includes(entry.to))
+  if(permissions.includes('requests.read')) secondary.push({to:'/admin',label:'Administração',icon:ShieldCheck})
   const { pathname } = useLocation()
   const [tip, setTip] = useState<{ label: string; top: number }>()
   const showTip = (target: EventTarget) => {
@@ -43,9 +44,11 @@ const UserLayout = () => {
     const label = link && link.getAttribute('aria-label')
     setTip(label ? { label, top: link.getBoundingClientRect().top } : undefined)
   }
-  const accountRoutes = ['/notifications', '/profile', '/settings', '/admin']
+  const accountRoutes = ['/notifications', '/profile', '/security', '/settings', '/admin']
   const accountLinks = secondary.filter(item => accountRoutes.includes(item.to))
   const tools = secondary.filter(item => item.to !== '/routine' && !accountRoutes.includes(item.to))
+  const menuLink = ({to,label,icon:Icon}: typeof primary[number]) =>
+    <NavLink key={to} to={to} onClick={()=>setMenu(null)} className="sidebar-link"><Icon size={18}/>{label}</NavLink>
   const navigation = [
     ...primary.filter(entry => available || entry.to !== '/tasks'),
     ...secondary.filter(item => item.to === '/routine'),
@@ -137,12 +140,17 @@ const UserLayout = () => {
           <div className="event-form-card destination-menu">
             <div className="tools"><h2 id="menu-title">{menu === 'tools' ? 'Produtividade' : menu === 'more' ? 'Mais' : 'Criar'}</h2>
               <button className="btn btn-secondary" onClick={()=>setMenu(null)}>Fechar</button></div>
-            {(menu === 'tools' ? tools : menu === 'more' ? secondary : [
+            {menu === 'more' ? <>
+              <h3 className="eyebrow">Produtividade</h3>
+              {secondary.filter(item=>!accountRoutes.includes(item.to)).map(menuLink)}
+              <h3 className="eyebrow">Conta e acesso</h3>
+              {accountLinks.map(menuLink)}
+            </> : (menu === 'tools' ? tools : [
               {to:'/calendar?new=event',label:'Compromisso',icon:CalendarDays},
               {to:'/tasks?edit=new',label:'Tarefa',icon:ListChecks},
               {to:'/routine?new=rule',label:'Rotina',icon:CalendarClock},
               ...secondary.filter(i=>['/goals','/habits','/notes'].includes(i.to)).map(i=>({...i,to:i.to+'?edit=new'}))
-            ]).map(({to,label,icon:Icon})=><NavLink key={to} to={to} onClick={()=>setMenu(null)} className="sidebar-link"><Icon size={18}/>{label}</NavLink>)}
+            ]).map(menuLink)}
           </div>
         </Dialog>}
         {logoutError && <p role="alert" className="inline-error app-notice">{logoutError}</p>}

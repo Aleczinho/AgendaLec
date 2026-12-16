@@ -8,6 +8,7 @@ import UserLayout from '@/app/layouts/UserLayout'
 
 import { AccessProvider, useAccess } from '@/platform/Access'
 
+const Security = lazy(()=>import('./platform/Security'))
 const Profile = lazy(() => import('@/platform/Profile'))
 const Messages = lazy(() => import('@/platform/Messages'))
 const Search = lazy(() => import('@/platform/Insights').then(m=>({default:m.Search})))
@@ -26,7 +27,7 @@ const SettingsPage = lazy(() => import('@/pages/SettingsPage').then(module => ({
 const AppRoutes = () => {
   const { isAuthenticated, loading, user } = useAuth()
 
-  const { role, available, flags } = useAccess()
+  const { permissions, available, flags } = useAccess()
   if (loading) {
     return <div role="status" className="calendar-loading">Carregando...</div>
   }
@@ -40,7 +41,7 @@ const AppRoutes = () => {
           <Route path="/login" element={<LoginPage key="login" />} />
           <Route path="/register" element={<LoginPage key="register" initialMode="register" />} />
         </Route>
-        <Route path="/admin/:section?" element={isAuthenticated && role === 'ADMIN'
+        <Route path="/admin/:section?" element={isAuthenticated && permissions.includes('requests.read')
           ? <Admin /> : <Navigate to={isAuthenticated ? '/overview' : '/login'} replace />} />
         <Route
           element={isAuthenticated ? <UserLayout /> : <Navigate to="/login" replace />}
@@ -52,6 +53,7 @@ const AppRoutes = () => {
           <Route path="/agenda/:date?" element={<Navigate to="/calendar" replace />} />
           <Route path="/calendars" element={<Navigate to="/calendar" replace />} />
           <Route path="/routine" element={<RoutinePage />} />
+          <Route path="/security" element={<Security />} />
           {available && <Route path="/profile" element={<Profile />} />}
           {available && <Route path="/feedback" element={<Messages />} />}
           {available && <Route path="/notifications" element={<Notifications />} />}

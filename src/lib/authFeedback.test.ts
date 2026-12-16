@@ -17,7 +17,7 @@ describe('feedback de autenticação', () => {
 
   it.each([
     ['', 0], ['Ab3!xyz', 1], ['Password123456!', 1], ['Ab1!Ab1!Ab1!', 1],
-    ['Mariana2026!#', 1], ['Sol7!Lua', 2], ['Vento!42Luar', 3],
+    ['Mariana2026!#', 1], ['Sol7!Lua', 1], ['palavralonga', 2], ['Vento!42Luar', 3],
     ['piano montanha café nuvem', 3],
   ] as const)('avalia %s', (password, level) => {
     expect(passwordStrength(password, 'mariana@example.org').level).toBe(level)
