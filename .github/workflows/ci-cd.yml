@@ -30,10 +30,10 @@ jobs:
       DB_SSL: 'false'
       DATABASE_URL: postgresql://agenda_ci:${{ github.run_id }}-ci-app@127.0.0.1:5432/agendalec_test
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: 22
           cache: npm
@@ -69,10 +69,10 @@ jobs:
   dependencies:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: 22
       - run: npm audit --omit=dev --audit-level=high
@@ -85,7 +85,7 @@ jobs:
     timeout-minutes: 20
     concurrency: publish-${{ github.ref_name }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - name: Construir site e API
@@ -100,7 +100,7 @@ jobs:
             export "$key=$(openssl rand -hex 32)"
           done
           docker compose -f docker/stack.yml up -d
-          curl --fail --retry 10 --retry-connrefused --retry-delay 2 http://127.0.0.1:18080/api/ready
+          curl --fail --silent --show-error --retry 15 --retry-all-errors --retry-delay 2 --max-time 5 --retry-max-time 60 http://127.0.0.1:18080/api/ready
           docker compose -f docker/stack.yml exec -T backup sh -ec 'cd /backups/agendalec; for file in *.dump; do test "$(sha256sum "$file" | cut -d" " -f1)" = "$(cat "$file.sha256")"; pg_restore -l "$file" >/dev/null; done'
       - name: Exportar imagens para o Portainer
         run: |
@@ -110,7 +110,7 @@ jobs:
           done
           sha256sum agendalec-*.tar > SHA256SUMS
       - name: Entregar imagens Docker
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: agendalec-${{ github.sha }}
           path: |
