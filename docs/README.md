@@ -1,19 +1,13 @@
 # Documentação do AgendaLec
 
-Esta pasta reúne os guias, referências de produto e registros de entrega do projeto.
+## Arquitetura
 
-## Para entender e executar o projeto
+O navegador carrega a aplicação React 19 com TypeScript. Em desenvolvimento o Vite encaminha /api. Na publicação, o proxy HTTPS encaminha para Nginx que entrega os arquivos e repassa /api ao Express. Better Auth verifica cookies e gerencia fatores. A API valida as operações e estabelece a identidade no PostgreSQL dentro da transação Prisma 6. O Nodemailer envia mensagens transacionais. As preferências locais de exibição não substituem os registros no servidor.
 
-- [Contexto geral para IA e desenvolvedores](CONTEXTO_GERAL.md): arquitetura atual, fluxos, dados, comandos e regras para mudanças.
-- [Configuração do PostgreSQL](POSTGRES_PASSO_A_PASSO.md): banco, `.env`, API, usuários e migração de dados vindos do Supabase.
-- [Publicação com Docker no ZimaOS](docker/README.md): site e API em containers, ligados ao seu PostgreSQL.
+- [Ambiente local](PLATAFORMA_LOCAL.md) e [configuração](POSTGRES_PASSO_A_PASSO.md)
+- [Banco e migrations](PRISMA.md) e [backup e restauração](backup-and-restore.md)
+- [Autenticação, autorização e privacidade](security.md) e [ameaças](threat-model.md)
+- [Operação e entrega](docker/README.md) e [testes](testing.md)
+- [Design system](design-system.md) e [avaliação de produção](production-readiness.md)
 
-## Referências e histórico
-
-- [Temas e paletas](referencias/AgendaLec_Temas_Paletas.md): documento visual de referência; confirme as cores implementadas em `src/styles/` antes de alterar o tema.
-- [README antigo](README_ANTIGO.md): preservado como registro; sua estrutura não representa o código atual.
-- [Resumos de entrega e revisão](historico/): registros históricos, que podem descrever estados anteriores do produto.
-
-## Fonte de verdade
-
-Para comportamento atual, priorize o código em `src/`, `server/` (API e migrações em `server/prisma/migrations/`), `package.json` e os arquivos Docker em `docker/`. Os resumos antigos não substituem a implementação.
+CONTEXTO_GERAL.md, README_ANTIGO.md, AUDITORIA_AGENDALEC.md e historico/ registram versões anteriores. Consulte os guias acima para executar o projeto.

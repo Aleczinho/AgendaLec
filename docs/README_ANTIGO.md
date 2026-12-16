@@ -1,3 +1,5 @@
+> Registro histórico anterior à consolidação de segurança. Siga os [guias atuais](README.md) para configurar e operar a aplicação.
+
 # AgendaLec - Personal Agenda Management System
 
 ## Overview

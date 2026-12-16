@@ -1,3 +1,5 @@
+> Registro histórico anterior à consolidação de segurança. Siga os [guias atuais](README.md) para configurar e operar a aplicação.
+
 # Contexto geral do AgendaLec
 
 Este documento explica o funcionamento atual do repositório para uma IA ou pessoa que vai dar manutenção. Ele foi escrito a partir do código e das migrações presentes no projeto.

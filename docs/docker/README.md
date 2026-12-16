@@ -1,43 +1,34 @@
-# AgendaLec com Docker (ZimaOS ou qualquer servidor)
+# Portainer com Docker Standalone
 
-O Compose sobe **dois containers**:
+## Primeira instalação em rede privada
 
-- `agendalec-api`: API Node que conecta no **seu PostgreSQL** usando o `.env`;
-- `agendalec`: nginx com o site, que repassa `/api` para a API.
+A stack docker/stack.yml usa Docker Compose. Não requer Swarm, domínio, checkout do código no servidor nem tarefas no sistema operacional. O PostgreSQL 18 começa vazio em volume próprio. A stack não importa automaticamente o banco da máquina de desenvolvimento. Use apenas dados sintéticos enquanto estiver em HTTP.
 
-O PostgreSQL **não** faz parte do Compose: ele é o que você já hospeda. Veja [../POSTGRES_PASSO_A_PASSO.md](../POSTGRES_PASSO_A_PASSO.md) para preparar o banco.
+1. Abra a execução aprovada em Actions da branch desejada. Baixe o artefato agendalec seguido do SHA e extraia o ZIP. Confira SHA256SUMS. A compilação atual é para Linux amd64. Em Images, use Import para cada um dos três arquivos tar no mesmo ambiente do Portainer. Alternativamente use docker load -i para cada arquivo no host. Não habilite nova coleta de imagens de um registro remoto.
+2. Para nova instalação, após npm ci --prefix server, rode node scripts/prepare-stack.mjs http://IP-DO-SERVIDOR:8080 substituindo o IP. Se já existir docker/stack.env, ele será preservado. Guarde uma cópia segura fora do servidor. As cinco credenciais são exclusivas para essa instalação. A conta de aplicação não tem permissão de migração. O usuário de backup tem leitura integral com BYPASSRLS e deve permanecer isolado.
+3. Em Stacks, Add stack, Web editor, escolha um nome estável e cole docker/stack.yml. Em Environment variables, Load variables from .env file, selecione **docker/stack.env**. O .env da raiz é para o computador local. Não envie arquivos privados ao Git. Acesso administrativo ao Portainer permite ler variáveis, portanto proteja também o próprio painel e use canal protegido para carregar segredos.
+4. Confira IMAGE_TAG com o SHA importado ou a branch importada, develop ou main. BETTER_AUTH_URL deve coincidir com a origem do navegador e APP_PORT. Para o primeiro cadastro em ambiente de teste restrito, ative ALLOW_REGISTRATION=true temporariamente. Clique em Deploy the stack. Após cadastrar, desative o cadastro e atualize a stack. SMTP ausente impede o envio de links. Não use credenciais reais em HTTP.
+5. postgres deve ficar saudável, migrate deve terminar com código 0, api e web devem ficar saudáveis. Abra /api/ready na origem configurada. A porta publicada é só a do site. Restrinja a rede por firewall, pois ela escuta nas interfaces do servidor. O bootstrap administrativo exige e-mail verificado e MFA conforme [segurança](../security.md).
+6. O serviço backup cria uma cópia ao iniciar e às 02h de São Paulo diariamente. Procure backup_ok nos logs e confira os pares .dump e .sha256 no volume backups, pasta agendalec. O healthcheck acusa a falta de arquivo recente após 26 horas. A remoção automática está desativada. Acompanhe espaço livre, copie para armazenamento independente e faça ensaios de [restauração](../backup-and-restore.md).
 
-## Preparar
+## Atualizações
 
-1. Copie o projeto completo para o servidor (mantendo `docker/` e `server/` na raiz).
-2. Na **raiz** do projeto: `cp .env.example .env` e preencha `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, `BETTER_AUTH_URL` (origem pública do site, por exemplo `http://IP-DO-SERVIDOR:8080`) e `BETTER_AUTH_SECRET` (`openssl rand -base64 32`). `APP_PORT` muda a porta do site (padrão `8080`).
-3. Ainda na raiz, execute:
+Preserve o nome da stack, volumes e credenciais. Alterar senhas no formulário não atualiza roles já criadas. Antes de mudar IMAGE_TAG, valide uma cópia restaurável e revise o SQL. O serviço migrate executa migrate deploy e aplica grants antes da API. Não remova o volume em caso de erro. Verifique logs de migrate e postgres. Uma atualização de imagem com o mesmo nome pode reutilizar o contêiner existente. Prefira o SHA.
 
-   ```sh
-   docker compose --env-file .env -f docker/compose.yaml up -d --build
-   ```
+A primeira stack é para homologação em LAN mesmo se as imagens vierem de main. Antes de expor o app à internet, use o procedimento de produção abaixo. Ele usa um banco externo com TLS e duas imagens. A migração do volume para esse destino deve ser planejada e testada à parte.
 
-4. Acesse `http://IP-DO-SERVIDOR:8080`.
+## Compose para PostgreSQL externo
 
-Veja se a API conectou no banco: `docker logs agendalec-api` (deve mostrar `[db] conectado` e `[api] AgendaLec ouvindo`).
+O Compose base inicia a API e o site em desenvolvimento. A API usa ../.env ou AGENDA_ENV_FILE relativo ao Compose. Forneça as variáveis de [configuração](../POSTGRES_PASSO_A_PASSO.md) por arquivo privado montado pelo operador. Aponte ao PostgreSQL externo acessível aos contêineres. O serviço opcional postgres.dev.yml é exclusivo para desenvolvimento.
 
-## Criar usuários
+## Publicação com aprovação
 
-```sh
-docker exec -it agendalec-api node scripts/user.js create voce@exemplo.com
-docker exec -it agendalec-api node scripts/user.js password voce@exemplo.com
-```
+1. Exija CI, auditoria de dependências, restauração recente e aprovação. O workflow de develop e main empacota imagens por SHA como artefato por sete dias. Preserve a versão anterior fora do prazo de expiração. Não há envio automático a servidor.
+2. Valide a origem e integridade do artefato e carregue imagens em homologação. Defina API_IMAGE e WEB_IMAGE da mesma revisão e APP_PORT livre, padrão 8080. Valide com docker compose -f docker/compose.yaml -f docker/compose.production.yaml config --quiet. O override define production. Não exponha a porta da API.
+3. Configure o proxy externo de docker/https.conf.example com domínio e certificados válidos. Substitua apenas PUBLIC_HOST, TLS_CHAIN, TLS_KEY e APP_PORT. Valide nginx -t, renovação, cookies, CSP, redirecionamento HTTP na borda e o IP real em cada salto. O proxy interno sobrescreve os cabeçalhos com o endereço do salto anterior. Sem repasse confiável o limite por IP pode agrupar clientes. Não habilite confiança universal. Proteja também logs de erro e do balanceador contra URLs de recuperação.
+4. Aplique as [migrations](../PRISMA.md) com conta separada e revise os grants. Após autorização use os dois arquivos Compose na mesma ordem com up -d --no-build. Verifique /api/live, /api/ready, sessão, envio de e-mail, isolamento e histórico antes de encaminhar tráfego.
+5. Alerte em 503, aumento de 429 ou 5xx, latência, smtp_failed, falta de backup e expiração de certificado. Os logs da API têm identificador de requisição. Restrinja acesso e defina retenção com a operação.
 
-## Atualizar
+## Rollback
 
-```sh
-docker compose --env-file .env -f docker/compose.yaml up -d --build
-```
-
-Mudou algo no `.env` (senha do banco, `BETTER_AUTH_URL`, `BETTER_AUTH_SECRET`, `ALLOW_REGISTRATION`)? Basta recriar a API: `docker compose --env-file .env -f docker/compose.yaml up -d api`. Só `VITE_API_URL` exige rebuild do site, pois é embutida no build.
-
-## Problemas comuns
-
-- **API reinicia em loop**: leia `docker logs agendalec-api`; o motivo (senha, host, SSL, `BETTER_AUTH_URL` ou `BETTER_AUTH_SECRET`) aparece na primeira linha.
-- **`ECONNREFUSED` / timeout**: o PostgreSQL não aceita conexões deste container. Confira `listen_addresses`, `pg_hba.conf` e o firewall. Se o banco está no mesmo servidor, use `DB_HOST=host.docker.internal`.
-- **`no pg_hba.conf entry ... no encryption`**: o servidor exige SSL; defina `DB_SSL=true` (ou `no-verify` para certificado autoassinado).
+Interrompa o tráfego em caso de perda de isolamento ou integridade. Volte às duas imagens anteriores apenas se forem compatíveis com o esquema e com os novos cargos. Revalide saúde e fluxos críticos. Se incompatíveis, mantenha manutenção e revise correção incremental ou restauração em banco separado, reconciliação e troca de destino autorizada. Não reaplique o schema antigo sobre dados ativos.

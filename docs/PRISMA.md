@@ -1,51 +1,13 @@
-# Acesso ao banco com Prisma ORM
+# Banco e migrations
 
-Todo SQL da API (`server/`) passa pelo [Prisma ORM](https://github.com/prisma/orm). Não há mais o driver `pg` nem `pool.query`.
+PostgreSQL 18 armazena dados pessoais e de autenticação em public e controles administrativos em agenda_private. O schema Prisma descreve os modelos acessados pelo cliente. Funções, gatilhos, tabelas internas e políticas também dependem do SQL versionado em server/prisma/migrations. Não inicialize com os scripts antigos de server/migrations.
 
-## Onde está cada coisa
+1. Confira o destino com node server/scripts/check-db.js. Use uma role de migração proprietária dos objetos, com CREATE no banco dedicado e no schema public. Restrinja CONNECT e a associação a roles privilegiadas.
+2. Rode npm --prefix server run generate, npm --prefix server run prisma -- validate e npm --prefix server run prisma -- migrate status. Em banco existente, compare _prisma_migrations, histórico e checksums. Interrompa em caso de divergência, P3005 ou migration incompleta.
+3. Antes de mudar um banco ativo, teste a restauração, revise bloqueios e compatibilidade e ensaie em cópia isolada. Aplique somente SQL revisado com npm --prefix server run prisma -- migrate deploy. Repita o status. Não use reset, db push nem baseline automática.
+4. Com o proprietário, em banco dedicado, conceda acesso a um login novo, sem propriedade de objetos nem associação à role de migração. Use psql -X -v ON_ERROR_STOP=1 -v runtime=agenda_runtime -f server/scripts/runtime-grants.sql. O script não remove privilégios anteriores de uma role reutilizada. Reavalie-o após cada migration.
+5. Execute a API com a role limitada. Verifique pg_roles, pg_auth_members, pg_policies, relrowsecurity e relforcerowsecurity e execute os testes em ambiente isolado. Mantenha as credenciais de DDL e backup fora da API.
 
-| Arquivo | Papel |
-| --- | --- |
-| `server/prisma/schema.prisma` | Models (nomes iguais aos das tabelas/colunas, em snake_case). |
-| `server/prisma/migrations/` | Migrations versionadas (`prisma migrate`). A `20261103000000_init` é o esquema anterior (001_schema.sql). |
-| `server/src/db.js` | `PrismaClient` único e `withTransaction`. |
-| `server/src/auth.js` | Configuração Better Auth, adapter Prisma e middleware para validar a sessão por cookie. |
-| `server/src/config.js` | Monta a `DATABASE_URL` do Prisma a partir de `DB_*` (ou usa a `DATABASE_URL` do `.env`). |
-| `server/src/dataOps.js` | Traduz o corpo de `POST /api/db` em chamadas do Prisma Client (`findMany`, `createMany`, `updateMany`...). |
-| `server/src/routineOps.js` | `copy_routine_weekday` e `confirm_routine_occurrence`, antes funções PL/pgSQL. |
-| `server/src/values.js` | Converte texto ⇄ `Date` (DATE, TIME e timestamptz continuam chegando ao front como texto). |
-| `server/src/errors.js` | Traduz erros do Prisma (`P2002`...) para os códigos que o front já conhece (`23505`...). |
-| `server/src/migrate.js` | Aplica as migrations (`prisma migrate deploy`) ao iniciar a API. |
+A identidade e a sessão vêm da API via set_config local à transação. Eventos, calendários, rotinas, exceções, feriados, planejador, hábitos, opções e respostas usam RLS. Feriados públicos têm leitura compartilhada. Contas de autenticação e operações administrativas ainda exigem confiança na API. Restrinja o acesso de rede ao banco.
 
-O front não muda: o contrato de `/api/db` e `/api/rpc/:nome` é o mesmo.
-
-## Comandos
-
-```sh
-npm run setup                                          # instala e gera o Prisma Client
-npm run db:migrate                                     # aplica as migrations pendentes
-npm run db:studio                                      # interface visual do banco
-npm --prefix server run prisma -- migrate status       # qualquer comando do CLI, já com a URL do .env
-npm --prefix server run prisma -- migrate dev --name minha_mudanca   # nova migration (desenvolvimento)
-```
-
-Depois de mudar o `schema.prisma`, rode `npm --prefix server run generate` para atualizar o client.
-
-## Banco que já existia
-
-Se o banco foi criado pela versão anterior da API (tabelas existem, mas não há `_prisma_migrations`), o primeiro start detecta isso, executa a migration inicial (só tem `IF NOT EXISTS`/`CREATE OR REPLACE`, então não altera nada) e a marca como aplicada. Nenhum dado é mexido. A tabela antiga `schema_migrations` fica sem uso e pode ser apagada.
-
-As funções SQL `copy_routine_weekday` e `confirm_routine_occurrence` continuam no banco, mas a API não as chama mais. Quando quiser, remova-as com uma nova migration.
-
-## O que o Prisma não descreve (fica só na migration SQL)
-
-- `CHECK` das tabelas, o índice único em `lower(email)` e as funções acima. Ao gerar migrations com `migrate dev`, confira o SQL antes de aplicar (`--create-only`).
-- `users.email` tem unicidade direta exigida pelo Prisma/Better Auth; o índice antigo em `lower(email)` continua impedindo duplicatas que diferem só por maiúsculas/minúsculas. Cadastro e scripts normalizam e-mails.
-
-## Um SQL literal
-
-`GET /api/health` usa `prisma.$queryRaw\`SELECT 1\`` como ping do banco (sem parâmetros, sem entrada do usuário). Todo o resto usa o Prisma Client.
-
-## Migração de autenticação
-
-A migration `20261104000000_better_auth` adiciona `accounts`, `sessions` e `verifications`, acrescenta os campos necessários a `users` e copia os hashes bcrypt de `users.password_hash` para `accounts.password` (`provider_id = credential`). Ela mantém os UUIDs e as FKs de calendários, eventos, feriados e rotinas; depois remove a coluna antiga `password_hash`.
+Na evolução do esquema, introduza estruturas compatíveis primeiro, valide leituras e escritas e deixe remoções para outra entrega autorizada. Em falha preserve evidências e revise uma correção incremental antes de retomar.

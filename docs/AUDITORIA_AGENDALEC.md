@@ -1,3 +1,5 @@
+> Registro histórico anterior à consolidação de segurança. Siga os [guias atuais](README.md) para configurar e operar a aplicação.
+
 # AgendaLec • Auditoria de persistência e aparência
 
 Revisão local de 15/12/2026. Base de trabalho limpa em `feat/agendalec-2-supabase` (1c1089e). Comparação com as referências Git disponíveis localmente, sem sincronizar ou publicar alterações.
