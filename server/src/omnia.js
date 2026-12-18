@@ -1,4 +1,4 @@
-import { timingSafeEqual } from 'node:crypto'
+import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto'
 import { pipeline } from 'node:stream/promises'
 import { Router } from 'express'
 import { requireAuth } from './auth.js'
@@ -28,11 +28,28 @@ const tools = [{
   required_permissions: ['routine.read'],
 }]
 
-async function readTool(tx, user, call, available) {
+const createTask = {
+  name: 'create_task',
+  description: 'Cria uma tarefa pendente sem prazo na conta de demonstração. Use somente a pedido explícito do usuário, com o título informado.',
+  input_schema: { type: 'object', properties: { title: { type: 'string' } }, required: ['title'], additionalProperties: false },
+  required_permissions: ['tasks.create'],
+}
+
+async function executeTool(tx, user, call, available) {
   if (typeof call?.id !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(call.id)) return null
   const tool = available.find(t => t.name === call.tool_name)
   const args = call.arguments
   if (!tool || !args || typeof args !== 'object' || Array.isArray(args)) return null
+  if (tool === createTask) {
+    const title = typeof args.title === 'string' && args.title.trim()
+    if (Object.keys(args).length !== 1 || !title || title.length > 120 || /[\x00-\x1f]/.test(title)) return null
+    await tx.$queryRaw`SELECT 1 FROM users WHERE id=${user}::uuid FOR UPDATE`
+    const [existing] = await tx.$queryRaw`SELECT title FROM planner_items WHERE user_id=${user}::uuid
+      AND kind='tasks' AND status='pending' AND title=${title} LIMIT 1`
+    if (existing) return { created: false, already_pending: true, title }
+    await tx.$executeRaw`INSERT INTO planner_items(user_id,kind,title,status) VALUES (${user}::uuid,'tasks',${title},'pending')`
+    return { created: true, title, status: 'pending' }
+  }
   const fields = Object.entries(tool.input_schema.properties)
   if (Object.keys(args).length !== fields.length || fields.some(([name,schema]) => !schema.enum.includes(args[name]))) return null
   if (tool.name === 'list_calendar_events') return calendar(tx, user, args.day)
@@ -72,8 +89,12 @@ async function calendar(tx, user, day) {
   return { day, events: rows.slice(0,20), truncated: rows.length > 20 }
 }
 
-async function callback(req, res) {
-  const p = req.body?.principal
+async function callback(req, res, sessions) {
+  let p = req.body?.principal
+  if (sessions) {
+    if (p?.tenant_id !== 'agendalec') return res.sendStatus(403)
+    p = sessions.get(p.user_id)
+  }
   if (p?.host_id !== 'host_agendalec' || p.tenant_id != null ||
       typeof p.user_id !== 'string' || typeof p.session_id !== 'string' ||
       !uuid.test(p.user_id) || !uuid.test(p.session_id)) return res.sendStatus(403)
@@ -81,14 +102,20 @@ async function callback(req, res) {
   const result = await scoped({ id: req.id, user }, async tx => {
     const [flags] = await tx.$queryRaw`SELECT public.agenda_enabled('tasks') AS tasks`
     const available = tools.filter(t => t.name !== 'list_pending_tasks' || flags.tasks)
+    if (flags.tasks && process.env.OMNIA_DEMO_EMAIL) {
+      const [demo] = await tx.$queryRaw`SELECT 1 FROM users WHERE id=${user.id}::uuid AND email=${process.env.OMNIA_DEMO_EMAIL}`
+      if (demo) available.push(createTask)
+    }
     if (req.path === '/context') return {
       chat_context: {
         permissions: available.flatMap(t => t.required_permissions),
-        system_context: 'AgendaLec. Horários locais. Dias da semana de 0 (domingo) a 6 (sábado).',
+        system_context: 'AgendaLec. Horários locais. Dias da semana de 0 (domingo) a 6 (sábado). ' +
+          'A Agenda reúne compromissos com horário. Rotina contém regras recorrentes. ' +
+          (flags.tasks ? 'Em Tarefas (/tasks), os estados são Pendente, Em andamento, Concluída e Arquivada. Nova tarefa também está disponível na Agenda. Atualize a página para ver alterações do chat.' : ''),
       },
       tools: available,
     }
-    return readTool(tx, user.id, req.body.tool_call, available)
+    return executeTool(tx, user.id, req.body.tool_call, available)
   })
   return result ? res.json(result) : res.sendStatus(403)
 }
@@ -103,6 +130,18 @@ export function omniaRouter(env) {
       gateway === key || ![gateway,key].every(v => /^[\x21-\x7e]{32,256}$/.test(v) && v !== env.BETTER_AUTH_SECRET))
     throw new Error('Configuração local da integração Omnia inválida.')
   const expected = Buffer.from('Bearer ' + key)
+  const sessions = env.OMNIA_SHARED_EMBED === '1' ? new Map() : null
+  function identity(user) {
+    if (!sessions) return { Authorization: 'Bearer ' + gateway, 'X-Omnia-Subject': user.id, 'X-Omnia-Session': user.sessionId }
+    let subject = [...sessions.values()].find(p => p.session_id === user.sessionId && p.user_id === user.id)?.subject
+    if (!subject) {
+      subject = randomUUID()
+      if (sessions.size >= 256) sessions.delete(sessions.keys().next().value)
+      sessions.set('embed:agendalec:' + subject, { subject, host_id: 'host_agendalec', user_id: user.id, session_id: user.sessionId })
+    }
+    const payload = 'agendalec.' + subject + '.' + (Math.floor(Date.now()/1000) + 60)
+    return { 'X-Omnia-Tenant-Token': payload + '.' + createHmac('sha256',gateway).update(payload).digest('base64url') }
+  }
   const fail = (res, err) => {
     if (res.destroyed) return
     if (res.headersSent) return res.destroy()
@@ -112,7 +151,7 @@ export function omniaRouter(env) {
   router.post(['/context','/tools/execute'], (req,res) => {
     const supplied = Buffer.from(req.get('authorization') || '')
     if (supplied.length !== expected.length || !timingSafeEqual(supplied,expected)) return res.sendStatus(401)
-    callback(req,res).catch(err => fail(res,err))
+    callback(req,res,sessions).catch(err => fail(res,err))
   })
   router.use(requireAuth, async (req,res) => {
     if (!allowed.test(req.method + ' ' + req.path)) return res.sendStatus(404)
@@ -124,8 +163,7 @@ export function omniaRouter(env) {
         method: req.method, redirect: 'error', signal: controller.signal,
         headers: {
           ...(req.get('x-request-id') ? { 'X-Request-Id': req.get('x-request-id') } : {}),
-          'Content-Type': 'application/json', Authorization: 'Bearer ' + gateway,
-          'X-Omnia-Subject': req.user.id, 'X-Omnia-Session': req.user.sessionId,
+          'Content-Type': 'application/json', ...identity(req.user),
         },
         body: req.method === 'POST' ? JSON.stringify(req.body) : undefined,
       })
