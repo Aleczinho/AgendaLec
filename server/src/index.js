@@ -7,6 +7,7 @@ import { prisma } from './db.js'
 import { runMigrations } from './migrate.js'
 import { auth } from './auth.js'
 import { toNodeHandler } from 'better-auth/node'
+import { omniaRouter } from './omnia.js'
 import { dataRouter } from './dataApi.js'
 
 const problems = configProblems()
@@ -25,7 +26,7 @@ if (config.corsOrigins.length > 0) {
     origin: config.corsOrigins,
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-Request-Id'],
   }))
 }
 
@@ -42,6 +43,8 @@ app.get(['/api/health','/api/ready'], async (_req, res) => {
     res.status(503).json({ status: 'database_unavailable' })
   }
 })
+
+app.use('/api/omnia', omniaRouter(process.env))
 
 app.use('/api', (req, res, next) => {
   const origin = req.get('origin')

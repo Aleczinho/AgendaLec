@@ -7,8 +7,17 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
   const apiTarget = env.DEV_API_URL || `http://localhost:${env.API_PORT || 3001}`
 
+  const widget = env.OMNIA_LOCAL_WIDGET_ORIGIN
+  if (widget && !/^http:\/\/127\.0\.0\.1:\d+$/.test(widget)) throw Error('Origem local do widget inválida.')
+
   return {
-    plugins: [react()],
+    plugins: [react(), {
+      name: 'omnia-local',
+      apply: 'serve',
+      transformIndexHtml(html) {
+        return widget ? html.replace('https://projeto-itia-dois.cloud.grupopw2c.com.br/embed.js', widget + '/embed.js') : html
+      },
+    }],
     base: process.env.VITE_BASE_PATH || './',
     build: {
       outDir: 'dist',

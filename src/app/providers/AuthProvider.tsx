@@ -43,6 +43,13 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const [displayName, setDisplayName] = useState<string | null>(null)
   const loading = sessionState.isPending
 
+  // Descarte também o histórico visível no iframe ao trocar ou encerrar a sessão.
+  useEffect(() => {
+    if (document.getElementById('omnia-embed-frame')) {
+      document.getElementById('omnia-embed-button')?.click()
+    }
+  }, [sessionState.data?.session.id])
+
   // Remove o token legado em texto acessível ao JavaScript; as sessões agora são cookies HTTP-only.
   useEffect(() => {
     try { localStorage.removeItem('agendalec_session') } catch { /* armazenamento indisponível */ }
