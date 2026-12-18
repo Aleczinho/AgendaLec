@@ -89,7 +89,9 @@ No DevTools:
 
 O teste `server/test/csp.unit.js` (executado pelo CI) falha se alguma dessas permissões for removida ou se uma origem indevida for acrescentada.
 
-## Como desabilitar a integração
+## Como remover o widget público
+
+Se o modo v2 estiver ativo, primeiro siga a reversão do servidor indicada abaixo.
 
 1. Remova o bloco `<script src=".../embed.js" ...></script>` de `index.html`.
 2. Em `docker/nginx.conf`, restaure `script-src 'self'`, `style-src 'self' 'unsafe-inline'`, remova `frame-src` e, se não houver outras fontes locais, remova `font-src 'self'`.

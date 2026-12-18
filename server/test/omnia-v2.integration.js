@@ -77,6 +77,23 @@ test(
       ),
     )
     assert.deepEqual((await list(p, 'list_routine_rules', {})).rules, [])
+    const id = randomUUID()
+    const values = { id, title: 'Rotina', schedule_type: 'fixed', weekdays: [1], valid_from: '2026-12-01' }
+    assert.equal((await a.client('db', { table: 'routine_rules', op: 'insert', values })).status, 200)
+    await write('update_routine', { id, title: 'Rotina revisada' })
+    assert.equal((await list(p, 'list_routine_rules', {})).rules[0].title, 'Rotina revisada')
+    assert.deepEqual((await list(b.principal, 'list_routine_rules', {})).rules, [])
+    assert.equal((await call(p, 'update_routine', { id, title: 'Proposta antiga' })).status, 200)
+    const [stale] = await pending(a)
+    const change = await a.client('db', {
+      table: 'routine_rules',
+      op: 'update',
+      filters: [{ col: 'id', op: 'eq', value: id }],
+      values: { title: 'Edição manual' },
+    })
+    assert.equal(change.status, 200)
+    assert.equal((await decide(a, stale.id, true)).status, 409)
+    assert.equal((await list(p, 'list_routine_rules', {})).rules[0].title, 'Edição manual')
     await a.client('auth/sign-out')
     assert.equal((await context(p)).status, 403)
   },
