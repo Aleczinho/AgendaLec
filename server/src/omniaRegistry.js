@@ -175,6 +175,7 @@ export function registryRouter(env, reads, read) {
     const start = Date.now()
     try {
       const result = await scoped(req, (tx) => fn(tx, req))
+      if (req.path === '/decide') res.locals.outcome = result.status
       res.json(result)
     } catch (err) {
       res.sendStatus([400, 403, 409].includes(err.status) ? err.status : 503)
@@ -184,7 +185,10 @@ export function registryRouter(env, reads, read) {
         JSON.stringify({
           event: 'omnia',
           id: req.id,
-          path: req.route.path,
+          path: req.path,
+          action: req.path === '/decide' && uuid.test(req.body?.id) ? req.body.id : undefined,
+          tool: res.locals.tool,
+          outcome: res.locals.outcome,
           status: res.statusCode,
           actor: createHmac('sha256', sign).update(req.user.id).digest('hex').slice(0, 16),
           call: typeof call === 'string' && /^[\w.:-]{1,180}$/.test(call) ? call : undefined,
@@ -248,6 +252,7 @@ export function registryRouter(env, reads, read) {
       const call = req.body.tool_call
       const def = available.find((t) => t.name === call?.tool_name)
       if (!def || typeof call.id !== 'string' || !/^[\w.:-]{1,180}$/.test(call.id)) reject()
+      req.res.locals.tool = def.name
       validate(def, call.arguments)
       if (writes.includes(def)) return propose(tx, req.user, call)
       if (def === upcoming)
@@ -263,7 +268,9 @@ export function registryRouter(env, reads, read) {
       return (await read(tx, req.user.id, call, available)) || reject(400)
     }),
   )
-  router.use(requireAuth, (req, res, next) => (req.get('origin') === origin ? next() : res.sendStatus(403)))
+  router.use(requireAuth, (req, res, next) =>
+    req.get('origin') === origin && req.body?.session === req.user.sessionId ? next() : res.sendStatus(403),
+  )
   router.post(
     '/token',
     handler(async (_tx, req) => {
@@ -280,7 +287,10 @@ export function registryRouter(env, reads, read) {
         page: pages.has(req.body?.page) ? req.body.page : 'overview',
       }
       const raw = 'v2.' + Buffer.from(JSON.stringify(claims)).toString('base64url')
-      return { token: raw + '.' + createHmac('sha256', sign).update(raw).digest('base64url') }
+      return {
+        canWrite: writers.includes(req.user.id),
+        token: raw + '.' + createHmac('sha256', sign).update(raw).digest('base64url'),
+      }
     }),
   )
   router.post(

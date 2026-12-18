@@ -53,10 +53,10 @@ export function Omnia() {
       window.removeEventListener('load', setup)
     }
   }, [])
-  return sdk && session && access.available ? <Assistant key={session} sdk={sdk} /> : null
+  return sdk && session && access.available ? <Assistant key={session} session={session} sdk={sdk} /> : null
 }
 
-function Assistant({ sdk }: { sdk: SDK }) {
+function Assistant({ sdk, session }: { sdk: SDK; session: string }) {
   const page = useLocation().pathname.split('/')[1] || 'overview'
   const current = useRef(page)
   const dialog = useRef<HTMLDialogElement>(null)
@@ -66,18 +66,25 @@ function Assistant({ sdk }: { sdk: SDK }) {
   const [notice, setNotice] = useState('')
   useEffect(() => {
     let active = true
+    let canWrite = false
     sdk.init({
       systemId: 'host_agendalec',
       tokenProvider: async () => {
         if (!active) throw Error('Sessão encerrada')
-        return (await request<{ token: string }>('token', { page: current.current })).token
+        const response = await request<{ token: string; canWrite: boolean }>('token', {
+          session,
+          page: current.current,
+        })
+        if (!active) throw Error('Sessão encerrada')
+        canWrite = response.canWrite
+        return response.token
       },
     })
     let timer: number
     async function poll() {
-      if (!document.hidden && document.getElementById('omnia-embed-frame')) {
+      if (canWrite && !document.hidden && document.getElementById('omnia-embed-frame')) {
         try {
-          const rows = await request<Proposal[]>('pending', {})
+          const rows = await request<Proposal[]>('pending', { session })
           if (active) setProposal((prev) => prev || rows[0])
         } catch {
           if (active) setNotice('Não foi possível verificar as confirmações do Omnia.')
@@ -91,7 +98,7 @@ function Assistant({ sdk }: { sdk: SDK }) {
       clearTimeout(timer)
       sdk.destroy()
     }
-  }, [sdk])
+  }, [sdk, session])
   useEffect(() => {
     current.current = page
     sdk.setContext({ page })
@@ -104,7 +111,7 @@ function Assistant({ sdk }: { sdk: SDK }) {
     setBusy(true)
     try {
       const result = await sdk.decide(proposal.id, confirm, (id, confirm) =>
-        request<Outcome>('decide', { id, confirm }),
+        request<Outcome>('decide', { session, id, confirm }),
       )
       if (result.status === 'completed') {
         if (result.resource === 'events') await loadEvents()

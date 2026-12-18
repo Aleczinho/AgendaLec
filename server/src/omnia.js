@@ -8,7 +8,7 @@ import { scoped } from './platform.js'
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i
 const tools = [{
   name: 'list_calendar_events',
-  description: 'Consulta meus compromissos e eventos do calendário de hoje ou amanhã. Use tomorrow para amanhã.',
+  description: 'Consulta minha agenda diária, meus compromissos e eventos do calendário de hoje ou amanhã. Use tomorrow para amanhã.',
   input_schema: {
     type: 'object', properties: { day: { type: 'string', enum: ['today', 'tomorrow'] } },
     required: ['day'], additionalProperties: false,
@@ -24,7 +24,7 @@ const tools = [{
   required_permissions: ['tasks.read'],
 }, {
   name: 'list_routine_rules',
-  description: 'Lista regras ativas de rotina e horários configurados. Não calcula ocorrências.',
+  description: 'Lista rotinas, regras ativas de rotina e horários configurados. Não calcula ocorrências.',
   input_schema: { type: 'object', properties: {}, additionalProperties: false },
   required_permissions: ['routine.read'],
 }]
