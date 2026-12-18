@@ -2,7 +2,7 @@
 
 ## Como a incorporação funciona
 
-A integração é feita por um loader externo, sem código React para o widget:
+O loader externo renderiza o widget. O React conecta a sessão no modo v2.
 
 1. `index.html` carrega `https://projeto-itia-dois.cloud.grupopw2c.com.br/embed.js` com `defer`.
 2. O loader cria o botão flutuante `omnia-embed-button` e injeta no `<head>` um `<link rel="stylesheet">` para `https://projeto-itia-dois.cloud.grupopw2c.com.br/embed-widget.css`.
@@ -10,7 +10,7 @@ A integração é feita por um loader externo, sem código React para o widget:
 4. A comunicação pai ↔ iframe usa `postMessage` com validação de `event.origin` e `event.source` no loader. O loader **não** faz `fetch` nem `EventSource`: REST e SSE ocorrem dentro do iframe, sob a CSP do documento do Omnia.
 5. Em desenvolvimento, o plugin `omnia-local` do `vite.config.mts` troca o endereço do loader por `OMNIA_LOCAL_WIDGET_ORIGIN`, desde que seja `http://127.0.0.1:<porta>`. Em produção a tag permanece com a origem pública.
 
-Não há `window.Omnia.init(...)` na aplicação. Consequência: o widget roda no modo de embed genérico, sem `tokenProvider`, sem `system` e sem `parentOrigin`; portanto **nenhuma ferramenta Host com dados do AgendaLec é solicitada ou autorizada** pelo navegador. O backend `/api/omnia` também se recusa a iniciar com `NODE_ENV=production` (`server/src/omnia.js`). A integração Host somente existe para o ensaio local descrito no final deste documento.
+A incorporação pública funciona sem identidade Host. Para habilitar a integração autenticada, consulte a seção de integração v2 abaixo.
 
 ## CSP: onde é definida e qual política chega ao navegador
 
@@ -97,16 +97,40 @@ O teste `server/test/csp.unit.js` (executado pelo CI) falha se alguma dessas per
 4. Reconstrua a imagem web e publique. A fonte Inter permanece local; não é necessário voltar a usar Google Fonts.
 5. O efeito colateral do loader (botão, CSS e iframe) desaparece. Nenhuma rota da API é afetada.
 
-## Segurança, identidade e limitações atuais
+## Integração autenticada v2
 
-- **Disponibilidade:** a tag é global, então o botão aparece em todas as páginas, inclusive na tela de login. Não há permissão Host associada a ele; ainda assim, se o produto exigir exibição apenas após autenticação, a mudança deve ser feita no carregamento condicional do loader e homologada separadamente.
-- **Identidade e Host:** o modo atual não chama `Omnia.init`, não envia `tenant-token` nem `parentOrigin`, e o roteador `/api/omnia` não é iniciado em produção. Não há empréstimo de sessão Better Auth, cookies do AgendaLec não são enviados ao Omnia e nenhuma ferramenta de leitura/escrita de agenda é habilitada automaticamente.
-- **Histórico entre usuários:** `AuthProvider` fecha o iframe quando o ID da sessão muda (clicando no botão do loader), evitando que o painel aberto continue visível após logout ou troca de conta. O Omnia mantém sua própria sessão em cookie `omnia_sid` na origem dele; o AgendaLec não consegue apagar esse cookie cross-origin. Em caso de uso compartilhado do mesmo navegador por contas diferentes, o histórico do chat pode permanecer no Omnia. A correção depende de rotação/limpeza de sessão no Omnia e/ou de `Omnia.init` com `tokenProvider` vinculado à sessão — ambos exigem autorização e homologação, e não foram alterados aqui.
-- **Terceiros e isolamento:** as credenciais Better Auth são HttpOnly e SameSite=Lax; o iframe é cross-origin e não recebe esses cookies. Com bloqueio de cookies de terceiros ativo no navegador, o chat pode perder a sessão própria do Omnia; o AgendaLec continua funcional.
-- **Fail-open:** indisponibilidade do `embed.js`, do CSS ou do iframe não afeta login, sessão, calendário nem API. Os recentes bloqueios de CSP confirmaram isso: a aplicação carregou e operou normalmente com o widget bloqueado.
-- **Recomendação pendente (fora do escopo deste hotfix):** restringir `frame-ancestors` no Omnia à origem do AgendaLec e avaliar o acionamento de `Omnia.init` com emissão de token por sessão antes de expor ferramentas Host.
+O modo público continua sendo o padrão. O componente `src/platform/Omnia.tsx` consulta `GET /api/omnia/config`. Com `registry=true`, o SDK é inicializado quando há sessão válida e acesso disponível. O iframe é destruído na troca de sessão. O loader é código externo com privilégios da página e requer uma origem controlada. Um widget público que apareça enquanto a configuração carrega ou em caso de falha não tem acesso às ferramentas.
 
-## Homologação local (dados de teste)
+### Ativação controlada
+
+1. Salve a configuração, as imagens por digest e um backup restaurável. Atualize o Core autenticado e o Web com a rota v2 conforme `docs/agenda-lec.md` no repositório Omnia. O registro precisa usar `agendalec_primary`, sistema e base `host_agendalec`, tenant `agendalec`, chave `v1`, origem e base HTTPS exatas do AgendaLec.
+2. Aplique a migration `20261218000100_omnia_actions` com o papel de migração e reaplique `server/scripts/runtime-grants.sql` com `runtime=agenda_runtime`. O serviço da API deve usar esse login sem BYPASSRLS. Verifique que o job de migração terminou antes de ativar o modo.
+3. Em `docker/stack.yml` use `BETTER_AUTH_URL=https://agendalec.aleczon.dpdns.org`, sem barra final. Defina `OMNIA_GATEWAY_KEY` igual a `OMNIA_SECRET_AGENDA_SIGN` no processo registry e `OMNIA_HOST_KEY` igual a `OMNIA_SECRET_AGENDA_API`. Gere dois segredos independentes de 32 bytes aleatórios em hexadecimal, distintos de Better Auth, JWT e sessão. Nunca use VITE, HTML, URL, logs ou o repositório para as chaves.
+4. Publique API e interface compatíveis. Defina `OMNIA_SHARED_EMBED=v2` apenas após verificar os callbacks. Deixe `OMNIA_WRITE_USERS` vazio para leitura. Esse modo fornece leituras a todos os usuários ativos segundo as permissões. Use ambiente restrito para o piloto. Após validar as leituras, inclua apenas UUIDs das contas de teste separados por vírgula e habilite as respectivas ferramentas no registro. Não há seleção de tenant pelo cliente.
+5. Mantenha a origem do widget e a CSP atuais. As chamadas do pai usam a mesma origem do AgendaLec e cookies HTTP-only. O iframe chama a própria origem do Omnia. O callback é servidor a servidor. Não libere CORS genérico, Google Fonts ou Insights para tentar corrigir a integração.
+
+### Contrato e segurança
+
+- `POST /api/omnia/token` recebe a página e o identificador da sessão da aba. Better Auth autentica o cookie. A API compara Origin e sessão, valida a conta e assina HMAC-SHA256 por até 60 segundos. O Core consome o token uma vez. A página é uma sugestão de interface filtrada. Usuário, tenant e permissões vêm do servidor.
+- `POST /api/omnia/context` e `/api/omnia/tools/execute` exigem Bearer de serviço e `X-Omnia-Contract-Version: 1.0.0`. A API confere sistema, integração, tenant e sessão ativa em transação. O catálogo é recalculado na execução. Os títulos são dados externos e podem conter instruções falsas. O modelo não recebe credencial de banco, cookie ou chave. Títulos, datas e identificadores de registros podem ser processados pelo provedor e ficar no histórico do Omnia. Avalie retenção e consentimento antes de habilitar contas reais.
+- Leituras limitadas a 20 resultados por consulta. Agenda de hoje e amanhã pelo fuso do perfil, próximos eventos, tarefas pendentes ou em andamento, regras ativas e pesquisa por termo nos dados permitidos. O fallback de fuso é America/Fortaleza. Rotinas não expandem ocorrências.
+- Criação de tarefa por título e evento por título, início e fim ISO com deslocamento. Edição de título de evento, tarefa ou regra de rotina ativa e conclusão de tarefa por UUID. Exclusões não são expostas. A ferramenta só grava uma proposta. Leia o resumo em diálogo nativo antes de confirmar. A proposta expira em cinco minutos. Fechar o chat ou interromper SSE não equivale a cancelar uma proposta.
+- `POST /api/omnia/pending` consulta propostas da sessão enquanto o chat está aberto para um escritor. `POST /api/omnia/decide` exige sessão, id e confirm booleano. O servidor bloqueia a linha, revalida autorização e versão do alvo e usa o mesmo serviço de dados da aplicação. Repetir a decisão não duplica a gravação. O resultado atualiza o calendário, as regras ou a lista de tarefas. Se a rede cair, consulte os dados antes de repetir o pedido.
+- Correlacione `host.tool_execution` e `omnia` pelo identificador da chamada. A tabela privada relaciona conversa, chamada, proposta e estado. Ela contém dados pessoais e é removida em cascata com a sessão. O vencimento bloqueia a execução, mas não apaga o conteúdo. Defina retenção dos logs e da tabela na operação.
+
+### Diagnóstico de agenda_access
+
+O AccessProvider chama a RPC no login, a cada 30 segundos, no foco e no evento agenda-access. Nginx encaminha para api:3001. A API autentica a sessão, aplica os controles da plataforma e consulta public.agenda_access() para retornar permissões, sinalizadores e suspensão ou revogação. Uma falha pode impedir a inicialização autenticada. A RPC não transporta chamadas de ferramenta. O cliente agrupa consultas simultâneas e mede a duração. O guard registra atrasos, erros e desconexões sem conteúdo do pedido.
+
+Na recorrência, colete horário UTC, status, tempos de DNS, TCP, TLS e primeira resposta, CF-Ray e X-Request-ID, sem exportar cookies ou tokens. Compare com a borda, o log Nginx, o evento agenda_access e a espera do pool PostgreSQL. Uma conexão que nem alcançou a origem precisa de diagnóstico na rede. Um pedido registrado pela API exige análise de autenticação, pool e SQL. A resposta pública 401 sem sessão não reproduz o timeout autenticado.
+
+### Verificação e reversão
+
+No banco local descartável agendalec_test, aplique migrations e grants como no CI. Configure NODE_ENV=test, DATABASE_URL em 127.0.0.1 com a senha do login agenda_runtime e DB_SSL=false. Rode `node --test server/test/omnia-v2.integration.js`, `npm test`, `npm run typecheck` e `npm run build`. A API de teste ocupa a porta 3027. O roteiro integrado com Chromium está no Omnia. Confira a persistência em duas contas, confirmação dupla, recusa, cancelamento, logout e pesquisa. Valide manualmente também uma rotina existente.
+
+Para reverter, retire os escritores e desative a integração no registro. Remova as quatro opções OMNIA da API e volte ao modo público, verifique a sessão e o calendário e restaure imagens anteriores se necessário. Preserve o banco e a trilha de auditoria. Não reverta automaticamente alterações já confirmadas.
+
+## Homologação local do proxy legado (dados de teste)
 
 Integração opcional para homologação com dados de teste. Mantenha a tag de embed.js no index.html. Sem as variáveis OMNIA do servidor, o roteador fica desativado. A implementação exige loopback e recusa NODE_ENV=production.
 
