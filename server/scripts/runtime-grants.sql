@@ -10,6 +10,7 @@ GRANT SELECT,INSERT,UPDATE ON public.users,public.accounts,public.profiles TO :"
 GRANT SELECT ON agenda_private.accounts,agenda_private.switches,public.requests TO :"runtime";
 GRANT UPDATE(status) ON public.requests TO :"runtime";
 GRANT SELECT,INSERT,UPDATE ON public.bulletins TO :"runtime";
+GRANT SELECT,INSERT,UPDATE(state) ON agenda_private.omnia_actions TO :"runtime";
 GRANT SELECT,INSERT ON agenda_private.audit TO :"runtime";
 GRANT USAGE ON SEQUENCE agenda_private.audit_id_seq TO :"runtime";
 GRANT EXECUTE ON FUNCTION agenda_private.actor(),agenda_private.require_admin(text),

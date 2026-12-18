@@ -61,6 +61,11 @@ export function useItems(kinds:string) {
   const [loading,setLoading]=useState(true)
   const [error,setError]=useState('')
   const [version,refresh]=useState(0)
+  useEffect(()=>{
+    const reload=()=>refresh(v=>v+1)
+    window.addEventListener('omnia-planner_items',reload)
+    return ()=>window.removeEventListener('omnia-planner_items',reload)
+  },[])
   const flags=JSON.stringify(access.flags)
   useEffect(()=>{
     let active=true

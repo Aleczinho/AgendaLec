@@ -6,6 +6,7 @@ import { ThemeProvider } from '@/app/providers/ThemeProvider'
 import AuthLayout from '@/app/layouts/AuthLayout'
 import UserLayout from '@/app/layouts/UserLayout'
 
+import { Omnia } from '@/platform/Omnia'
 import { AccessProvider, useAccess } from '@/platform/Access'
 
 const Security = lazy(()=>import('./platform/Security'))
@@ -79,6 +80,7 @@ function App() {
       <AccessProvider>
         <ThemeProvider>
           <CalendarProvider>
+            <Omnia />
             <AppRoutes />
           </CalendarProvider>
         </ThemeProvider>

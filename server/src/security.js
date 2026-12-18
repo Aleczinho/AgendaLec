@@ -33,10 +33,14 @@ export function guard(origins) {
       req.headers['x-forwarded-for']=req.ip
     }
     const admin=route.startsWith('/rpc/agenda_')
+    const access=route==='/rpc/agenda_access'
+    if(access) res.on('close',()=>{
+      if(!res.writableFinished) console.warn(JSON.stringify({id:req.id,area:'agenda_access',aborted:true,ms:Date.now()-start}))
+    })
     res.on('finish',()=>{
       if (auth || res.statusCode>=400 || Date.now()-start>1000)
         console.log(JSON.stringify({id:req.id,level:res.statusCode>=400?'warn':'info',
-          area:auth?'auth':admin?'platform':'api',status:res.statusCode,ms:Date.now()-start}))
+          area:auth?'auth':access?'agenda_access':admin?'platform':'api',status:res.statusCode,ms:Date.now()-start}))
     })
     if(req.method==='OPTIONS') return next()
     const origin=req.get('origin')

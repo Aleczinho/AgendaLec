@@ -1,13 +1,14 @@
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto'
 import { pipeline } from 'node:stream/promises'
 import { Router } from 'express'
+import { registryRouter } from './omniaRegistry.js'
 import { requireAuth } from './auth.js'
 import { scoped } from './platform.js'
 
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i
 const tools = [{
   name: 'list_calendar_events',
-  description: 'Consulta meus compromissos e eventos do calendário de hoje ou amanhã. Use tomorrow para amanhã.',
+  description: 'Consulta minha agenda diária, meus compromissos e eventos do calendário de hoje ou amanhã. Use tomorrow para amanhã.',
   input_schema: {
     type: 'object', properties: { day: { type: 'string', enum: ['today', 'tomorrow'] } },
     required: ['day'], additionalProperties: false,
@@ -23,7 +24,7 @@ const tools = [{
   required_permissions: ['tasks.read'],
 }, {
   name: 'list_routine_rules',
-  description: 'Lista regras ativas de rotina e horários configurados. Não calcula ocorrências.',
+  description: 'Lista rotinas, regras ativas de rotina e horários configurados. Não calcula ocorrências.',
   input_schema: { type: 'object', properties: {}, additionalProperties: false },
   required_permissions: ['routine.read'],
 }]
@@ -36,7 +37,7 @@ const createTask = {
 }
 
 async function executeTool(tx, user, call, available) {
-  if (typeof call?.id !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(call.id)) return null
+  if (typeof call?.id !== 'string' || !/^[a-zA-Z0-9_.:-]{1,180}$/.test(call.id)) return null
   const tool = available.find(t => t.name === call.tool_name)
   const args = call.arguments
   if (!tool || !args || typeof args !== 'object' || Array.isArray(args)) return null
@@ -55,14 +56,14 @@ async function executeTool(tx, user, call, available) {
   if (tool.name === 'list_calendar_events') return calendar(tx, user, args.day)
   if (tool.name === 'list_pending_tasks') {
     const rows = await tx.$queryRaw`
-      SELECT left(title,120) AS title, status, to_char(due,'YYYY-MM-DD') AS due, to_char(at_time,'HH24:MI') AS time
+      SELECT id,left(title,120) AS title, status, to_char(due,'YYYY-MM-DD') AS due, to_char(at_time,'HH24:MI') AS time
       FROM planner_items WHERE user_id=${user}::uuid AND kind='tasks' AND status=${args.status}
       ORDER BY due NULLS LAST, at_time, id LIMIT 21`
     return { tasks: rows.slice(0,20), truncated: rows.length > 20 }
   }
   if (tool.name === 'list_routine_rules') {
     const rows = await tx.$queryRaw`
-      SELECT left(title,120) AS title, weekdays, schedule_type, recurrence_interval_weeks,
+      SELECT id,left(title,120) AS title, weekdays, schedule_type, recurrence_interval_weeks,
         to_char(start_time,'HH24:MI') AS starts, to_char(end_time,'HH24:MI') AS ends,
         to_char(valid_from,'YYYY-MM-DD') AS valid_from, to_char(valid_until,'YYYY-MM-DD') AS valid_until
       FROM routine_rules WHERE user_id=${user}::uuid AND is_active ORDER BY start_time,id LIMIT 21`
@@ -74,11 +75,11 @@ async function executeTool(tx, user, call, available) {
 async function calendar(tx, user, day) {
   const rows = await tx.$queryRaw`
     WITH profile AS (
-      SELECT COALESCE((SELECT NULLIF(timezone,'') FROM profiles WHERE id=${user}::uuid),'America/Fortaleza') AS zone
+      SELECT COALESCE((SELECT timezone FROM profiles WHERE id=${user}::uuid AND timezone IN (SELECT name FROM pg_timezone_names)),'America/Fortaleza') AS zone
     ), period AS (
       SELECT zone, (CURRENT_TIMESTAMP AT TIME ZONE zone)::date + ${day === 'tomorrow' ? 1 : 0}::int AS d FROM profile
     )
-    SELECT left(title,120) AS title, all_day,
+    SELECT id,left(title,120) AS title, all_day,
       to_char(start_at AT TIME ZONE zone,'YYYY-MM-DD HH24:MI') AS starts,
       to_char(end_at AT TIME ZONE zone,'YYYY-MM-DD HH24:MI') AS ends
     FROM events CROSS JOIN period WHERE user_id=${user}::uuid
@@ -124,6 +125,9 @@ const allowed = /^(?:GET \/api\/(?:conversations\/(?:current|active)|suggestions
 
 export function omniaRouter(env) {
   const router = Router()
+  const registry = env.OMNIA_SHARED_EMBED === 'v2'
+  router.get('/config', (_req,res) => res.set('Cache-Control','no-store').json({registry}))
+  if (registry) return router.use(registryRouter(env,tools,executeTool))
   const { OMNIA_CORE_URL: url, OMNIA_GATEWAY_KEY: gateway, OMNIA_HOST_KEY: key } = env
   if (!url && !gateway && !key) return router
   if (env.NODE_ENV === 'production' || !['127.0.0.1','::1'].includes(env.API_HOST) || !/^http:\/\/127\.0\.0\.1:\d{1,5}$/.test(url) ||
