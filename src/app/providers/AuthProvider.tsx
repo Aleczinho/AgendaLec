@@ -48,7 +48,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     if (document.getElementById('omnia-embed-frame')) {
       document.getElementById('omnia-embed-button')?.click()
     }
-  }, [sessionState.data?.session.id])
+  }, [sessionState.data?.session?.id])
 
   // Remove o token legado em texto acessível ao JavaScript; as sessões agora são cookies HTTP-only.
   useEffect(() => {

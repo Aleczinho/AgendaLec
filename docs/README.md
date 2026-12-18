@@ -7,6 +7,7 @@ O navegador carrega a aplicação React 19 com TypeScript. Em desenvolvimento o 
 - [Ambiente local](PLATAFORMA_LOCAL.md) e [configuração](POSTGRES_PASSO_A_PASSO.md)
 - [Banco e migrations](PRISMA.md) e [backup e restauração](backup-and-restore.md)
 - [Autenticação, autorização e privacidade](security.md) e [ameaças](threat-model.md)
+- [Chat Omnia e CSP da integração](omnia.md)
 - [Operação e entrega](docker/README.md) e [testes](testing.md)
 - [Design system](design-system.md) e [avaliação de produção](production-readiness.md)
 
