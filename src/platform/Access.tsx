@@ -26,11 +26,18 @@ export function AccessProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!id) { setAccess(undefined); return }
     let active = true
-    let revision = 0
+    let running = false
+    let queued = false
     const check = async () => {
-      const request = ++revision
+      if (running) { queued = true; return }
+      running = true
+      const start = performance.now()
       const { data, error } = await db.rpc('agenda_access')
-      if (!active || request !== revision) return
+      running = false
+      if (!active) return
+      const elapsed = Math.round(performance.now() - start)
+      if (error || elapsed > 3000) console.warn('agenda_access', { elapsed, failed: !!error })
+      if (queued) { queued = false; void check() }
       setAccess({ id, data: error || !data ? restricted : { ...data, permissions:data.permissions??[], available: true } })
     }
     void check()
