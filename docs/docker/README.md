@@ -23,6 +23,12 @@ O Compose base inicia a API e o site em desenvolvimento. A API usa ../.env ou AG
 
 ## Publicação com aprovação
 
+### Fluxo de promoção entre branches
+
+1. Abra uma pull request da branch de trabalho para `develop`. O workflow executa CI e auditoria de dependências nesse destino; não publica imagens nem atualiza o Portainer.
+2. Depois da validação e aprovação em `develop`, abra uma pull request de `develop` para `main`. A publicação só começa depois que a PR for mesclada e o push resultante em `main` passar pelo CI e pela auditoria.
+3. Acompanhe o job `cd` em GitHub Actions. Ele testa a stack, publica as imagens no GHCR e chama o deploy do Portainer. Considere a atualização concluída após o job terminar e a verificação de prontidão responder com sucesso.
+
 1. Push na main dispara CI, auditoria de dependências e o job de CD. O CD constrói as três imagens, testa a stack em banco descartável, publica no GHCR (`ghcr.io/<owner>/agendalec-{web,api,ops}:<sha>` e `:latest`) e atualiza a stack no Portainer pelo script `scripts/deploy-portainer.mjs`, que exige os secrets `PORTAINER_URL`, `PORTAINER_API_KEY`, `PORTAINER_ENDPOINT_ID`, `PORTAINER_STACK_ID`, `GHCR_PULL_PAT` e `PORTAINER_READY_URL`. Push na develop roda apenas CI e auditoria, sem deploy. A Cloudflare limita upload a 100 MB, portanto as imagens não atravessam o domínio: o servidor as baixa do GHCR e pela rede pública do Portainer trafega só o JSON da API.
 2. O pull do servidor exige o registry `ghcr-cd` configurado no Portainer com o token de leitura `GHCR_PULL_PAT` (escopo `read:packages`, token clássico). O script cria ou atualiza esse registro automaticamente antes do redeploy. Sem ele, o pull de imagens privadas falha.
 3. Valide a origem e integridade da publicação no GHCR antes de encaminhar tráfego em homologação. Defina API_IMAGE e WEB_IMAGE da mesma revisão e APP_PORT livre, padrão 8080. Valide com docker compose -f docker/compose.yaml -f docker/compose.production.yaml config --quiet. O override define production. Não exponha a porta da API.
