@@ -4,7 +4,7 @@
 
 O loader externo renderiza o widget. O React conecta a sessão no modo v2.
 
-1. O React consulta `GET /api/omnia/config` e copia o script do template `#omnia-widget` de `index.html`. Se a resposta inclui `agentId`, o React define `data-agent-id` antes de carregar `embed.js`. Se a consulta falhar, o widget fica indisponível até recarregar a página.
+1. O React consulta `GET /api/omnia/config` e copia o script do template `#omnia-widget` de `index.html`. No modo v2, define `data-system-id` e, quando disponível, `data-agent-id` antes de carregar `embed.js`. O modo público omite ambos porque o SDK exige um provedor de token quando recebe qualquer um deles. Se a consulta ou o carregamento falhar, o React tenta novamente após dois segundos. Se a falha persistir, usuários autenticados com acesso podem tentar novamente pelo botão no canto inferior direito.
 2. O loader cria o botão flutuante `omnia-embed-button` e injeta no `<head>` um `<link rel="stylesheet">` para `https://projeto-itia-dois.cloud.grupopw2c.com.br/embed-widget.css`.
 3. Ao clicar, o loader cria o iframe `omnia-embed-frame` apontando para `https://projeto-itia-dois.cloud.grupopw2c.com.br/?embed=1&theme=dark&layout=desktop` (em telas pequenas, sem `layout`).
 4. A comunicação pai ↔ iframe usa `postMessage` com validação de `event.origin` e `event.source` no loader. O loader **não** faz `fetch` nem `EventSource`: REST e SSE ocorrem dentro do iframe, sob a CSP do documento do Omnia.
