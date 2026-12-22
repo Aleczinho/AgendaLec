@@ -279,6 +279,7 @@ export function registryRouter(env, reads, read) {
         ...identity,
         origin,
         aud: 'omnia',
+        agentId: env.OMNIA_AGENT_ID,
         iat,
         exp: iat + 60,
         nonce: randomUUID(),
