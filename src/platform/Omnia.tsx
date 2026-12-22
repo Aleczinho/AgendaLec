@@ -7,6 +7,7 @@ import { useAccess } from './Access'
 
 type Proposal = { id: string; summary: string; expires_at: string }
 type Outcome = { status: 'completed' | 'cancelled'; resource: string }
+const systemId = 'host_agendalec'
 type SDK = {
   destroy(): void
   init(options: { systemId: string; tokenProvider: () => Promise<string> }): void
@@ -23,6 +24,7 @@ async function request<T>(path: string, body?: object): Promise<T> {
     method: body ? 'POST' : 'GET',
     credentials: 'same-origin',
     cache: 'no-store',
+    signal: path === 'config' ? AbortSignal.timeout(10000) : undefined,
     redirect: 'error',
     headers: body ? { 'Content-Type': 'application/json' } : {},
     body: JSON.stringify(body),
@@ -33,20 +35,32 @@ async function request<T>(path: string, body?: object): Promise<T> {
 
 async function loadWidget() {
   const template = document.querySelector<HTMLTemplateElement>('#omnia-widget')
-  if (!template) return
+  if (!template) throw Error('Template Omnia ausente')
   const { registry, agentId } = await request<{ registry: boolean; agentId?: string }>('config')
   const script = document.importNode(template.content, true).querySelector('script')
-  if (!script) return
-  if (agentId) script.dataset.agentId = agentId
+  if (!script) throw Error('Script Omnia ausente')
+  // O SDK aguarda o provedor de token quando recebe um sistema ou agente.
+  if (registry) {
+    script.dataset.systemId = systemId
+    if (agentId) script.dataset.agentId = agentId
+  }
   await new Promise<void>((resolve, reject) => {
-    script.onload = () => resolve()
-    script.onerror = () => reject(Error('Falha ao carregar o widget Omnia'))
+    const fail = () => {
+      script.remove()
+      reject(Error('Falha ao carregar o widget Omnia'))
+    }
+    script.onload = () => window.Omnia ? resolve() : fail()
+    script.onerror = fail
     document.body.append(script)
   })
   if (!registry) return
-  const sdk = (window as Window & { Omnia?: SDK }).Omnia
-  sdk?.destroy()
-  return sdk
+  return window.Omnia
+}
+
+declare global {
+  interface Window {
+    Omnia?: SDK
+  }
 }
 
 // O SDK é global. Compartilhe a inicialização entre montagens do React.
@@ -56,20 +70,43 @@ export function Omnia() {
   const session = authClient.useSession().data?.session.id
   const access = useAccess()
   const [sdk, setSdk] = useState<SDK>()
+  const [attempt, setAttempt] = useState(0)
+  const [failed, setFailed] = useState(false)
   useEffect(() => {
     let active = true
-    widget ??= loadWidget().catch(() => {
+    let timer: number | undefined
+    widget ??= loadWidget().catch((error) => {
       widget = undefined
-      console.warn('Não foi possível iniciar o assistente AgendaLec.')
-      return undefined
+      throw error
     })
-    void widget.then((api) => {
+    widget.then((api) => {
       if (active) setSdk(api)
+    }).catch((error) => {
+      if (!active) return
+      console.warn(error)
+      if (attempt === 0) timer = window.setTimeout(() => setAttempt(1), 2000)
+      else setFailed(true)
     })
     return () => {
       active = false
+      clearTimeout(timer)
     }
-  }, [])
+  }, [attempt])
+  if (failed && session && access.available) {
+    return (
+      <button
+        type="button"
+        className="btn btn-secondary"
+        style={{ position: 'fixed', bottom: 16, right: 16, zIndex: 1000 }}
+        onClick={() => {
+          setFailed(false)
+          setAttempt((n) => n + 1)
+        }}
+      >
+        Tentar abrir o Omnia novamente
+      </button>
+    )
+  }
   return sdk && session && access.available ? <Assistant key={session} session={session} sdk={sdk} /> : null
 }
 
@@ -85,7 +122,7 @@ function Assistant({ sdk, session }: { sdk: SDK; session: string }) {
     let active = true
     let canWrite = false
     sdk.init({
-      systemId: 'host_agendalec',
+      systemId,
       tokenProvider: async () => {
         if (!active) throw Error('Sessão encerrada')
         const response = await request<{ token: string; canWrite: boolean }>('token', {
