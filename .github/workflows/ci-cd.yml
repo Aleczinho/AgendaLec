@@ -59,7 +59,7 @@ jobs:
       - run: node server/scripts/integration.js
         env:
           TEST_RUNTIME_ROLE: agenda_runtime
-      - run: node --test server/test/security.unit.js server/test/csp.unit.js
+      - run: node --test server/test/security.unit.js server/test/csp.unit.js server/test/omnia-config.unit.js
       - run: npm run typecheck
       - run: npm test
       - run: npm run build

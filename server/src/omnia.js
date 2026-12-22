@@ -126,8 +126,12 @@ const allowed = /^(?:GET \/api\/(?:conversations\/(?:current|active)|suggestions
 export function omniaRouter(env) {
   const router = Router()
   const registry = env.OMNIA_SHARED_EMBED === 'v2'
-  router.get('/config', (_req,res) => res.set('Cache-Control','no-store').json({registry}))
-  if (registry) return router.use(registryRouter(env,tools,executeTool))
+  const agentId = env.OMNIA_AGENT_ID?.trim() || undefined
+  if (agentId && !uuid.test(agentId)) throw Error('OMNIA_AGENT_ID deve ser um UUID')
+  router.get('/config', (_req, res) =>
+    res.set('Cache-Control', 'no-store').json({ registry, agentId }),
+  )
+  if (registry) return router.use(registryRouter(env, tools, executeTool, agentId))
   const { OMNIA_CORE_URL: url, OMNIA_GATEWAY_KEY: gateway, OMNIA_HOST_KEY: key } = env
   if (!url && !gateway && !key) return router
   if (env.NODE_ENV === 'production' || !['127.0.0.1','::1'].includes(env.API_HOST) || !/^http:\/\/127\.0\.0\.1:\d{1,5}$/.test(url) ||

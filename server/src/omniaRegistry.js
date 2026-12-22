@@ -148,7 +148,7 @@ async function decide(tx, user, body, available) {
   return { status, resource: table }
 }
 
-export function registryRouter(env, reads, read) {
+export function registryRouter(env, reads, read, agentId) {
   const router = Router()
   const { OMNIA_HOST_KEY: key, OMNIA_GATEWAY_KEY: sign, BETTER_AUTH_URL: origin } = env
   const writers = (env.OMNIA_WRITE_USERS || '')
@@ -279,7 +279,7 @@ export function registryRouter(env, reads, read) {
         ...identity,
         origin,
         aud: 'omnia',
-        agentId: env.OMNIA_AGENT_ID,
+        agentId,
         iat,
         exp: iat + 60,
         nonce: randomUUID(),
