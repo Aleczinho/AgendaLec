@@ -31,26 +31,43 @@ async function request<T>(path: string, body?: object): Promise<T> {
   return res.json()
 }
 
+async function loadWidget() {
+  const template = document.querySelector<HTMLTemplateElement>('#omnia-widget')
+  if (!template) return
+  const { registry, agentId } = await request<{ registry: boolean; agentId?: string }>('config')
+  const script = document.importNode(template.content, true).querySelector('script')
+  if (!script) return
+  if (agentId) script.dataset.agentId = agentId
+  await new Promise<void>((resolve, reject) => {
+    script.onload = () => resolve()
+    script.onerror = () => reject(Error('Falha ao carregar o widget Omnia'))
+    document.body.append(script)
+  })
+  if (!registry) return
+  const sdk = (window as Window & { Omnia?: SDK }).Omnia
+  sdk?.destroy()
+  return sdk
+}
+
+// O SDK é global. Compartilhe a inicialização entre montagens do React.
+let widget: Promise<SDK | undefined> | undefined
+
 export function Omnia() {
   const session = authClient.useSession().data?.session.id
   const access = useAccess()
   const [sdk, setSdk] = useState<SDK>()
   useEffect(() => {
     let active = true
-    const setup = async () => {
-      const api = (window as Window & { Omnia?: SDK }).Omnia
-      if (!api) return
-      const config = await request<{ registry: boolean }>('config').catch(() => null)
-      if (active && config?.registry) {
-        api.destroy()
-        setSdk(api)
-      }
-    }
-    if (document.readyState === 'complete') void setup()
-    else window.addEventListener('load', setup)
+    widget ??= loadWidget().catch(() => {
+      widget = undefined
+      console.warn('Não foi possível iniciar o assistente AgendaLec.')
+      return undefined
+    })
+    void widget.then((api) => {
+      if (active) setSdk(api)
+    })
     return () => {
       active = false
-      window.removeEventListener('load', setup)
     }
   }, [])
   return sdk && session && access.available ? <Assistant key={session} session={session} sdk={sdk} /> : null
