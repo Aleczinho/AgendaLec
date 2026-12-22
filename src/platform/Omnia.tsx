@@ -7,6 +7,7 @@ import { useAccess } from './Access'
 
 type Proposal = { id: string; summary: string; expires_at: string }
 type Outcome = { status: 'completed' | 'cancelled'; resource: string }
+const systemId = 'host_agendalec'
 type SDK = {
   destroy(): void
   init(options: { systemId: string; tokenProvider: () => Promise<string> }): void
@@ -23,6 +24,7 @@ async function request<T>(path: string, body?: object): Promise<T> {
     method: body ? 'POST' : 'GET',
     credentials: 'same-origin',
     cache: 'no-store',
+    signal: path === 'config' ? AbortSignal.timeout(10000) : undefined,
     redirect: 'error',
     headers: body ? { 'Content-Type': 'application/json' } : {},
     body: JSON.stringify(body),
@@ -31,28 +33,80 @@ async function request<T>(path: string, body?: object): Promise<T> {
   return res.json()
 }
 
+async function loadWidget() {
+  const template = document.querySelector<HTMLTemplateElement>('#omnia-widget')
+  if (!template) throw Error('Template Omnia ausente')
+  const { registry, agentId } = await request<{ registry: boolean; agentId?: string }>('config')
+  const script = document.importNode(template.content, true).querySelector('script')
+  if (!script) throw Error('Script Omnia ausente')
+  // O SDK aguarda o provedor de token quando recebe um sistema ou agente.
+  if (registry) {
+    script.dataset.systemId = systemId
+    if (agentId) script.dataset.agentId = agentId
+  }
+  await new Promise<void>((resolve, reject) => {
+    const fail = () => {
+      script.remove()
+      reject(Error('Falha ao carregar o widget Omnia'))
+    }
+    script.onload = () => window.Omnia ? resolve() : fail()
+    script.onerror = fail
+    document.body.append(script)
+  })
+  if (!registry) return
+  return window.Omnia
+}
+
+declare global {
+  interface Window {
+    Omnia?: SDK
+  }
+}
+
+// O SDK é global. Compartilhe a inicialização entre montagens do React.
+let widget: Promise<SDK | undefined> | undefined
+
 export function Omnia() {
   const session = authClient.useSession().data?.session.id
   const access = useAccess()
   const [sdk, setSdk] = useState<SDK>()
+  const [attempt, setAttempt] = useState(0)
+  const [failed, setFailed] = useState(false)
   useEffect(() => {
     let active = true
-    const setup = async () => {
-      const api = (window as Window & { Omnia?: SDK }).Omnia
-      if (!api) return
-      const config = await request<{ registry: boolean }>('config').catch(() => null)
-      if (active && config?.registry) {
-        api.destroy()
-        setSdk(api)
-      }
-    }
-    if (document.readyState === 'complete') void setup()
-    else window.addEventListener('load', setup)
+    let timer: number | undefined
+    widget ??= loadWidget().catch((error) => {
+      widget = undefined
+      throw error
+    })
+    widget.then((api) => {
+      if (active) setSdk(api)
+    }).catch((error) => {
+      if (!active) return
+      console.warn(error)
+      if (attempt === 0) timer = window.setTimeout(() => setAttempt(1), 2000)
+      else setFailed(true)
+    })
     return () => {
       active = false
-      window.removeEventListener('load', setup)
+      clearTimeout(timer)
     }
-  }, [])
+  }, [attempt])
+  if (failed && session && access.available) {
+    return (
+      <button
+        type="button"
+        className="btn btn-secondary"
+        style={{ position: 'fixed', bottom: 16, right: 16, zIndex: 1000 }}
+        onClick={() => {
+          setFailed(false)
+          setAttempt((n) => n + 1)
+        }}
+      >
+        Tentar abrir o Omnia novamente
+      </button>
+    )
+  }
   return sdk && session && access.available ? <Assistant key={session} session={session} sdk={sdk} /> : null
 }
 
@@ -68,7 +122,7 @@ function Assistant({ sdk, session }: { sdk: SDK; session: string }) {
     let active = true
     let canWrite = false
     sdk.init({
-      systemId: 'host_agendalec',
+      systemId,
       tokenProvider: async () => {
         if (!active) throw Error('Sessão encerrada')
         const response = await request<{ token: string; canWrite: boolean }>('token', {

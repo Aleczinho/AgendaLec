@@ -4,13 +4,21 @@
 
 O loader externo renderiza o widget. O React conecta a sessão no modo v2.
 
-1. `index.html` carrega `https://projeto-itia-dois.cloud.grupopw2c.com.br/embed.js` com `defer`.
+1. O React consulta `GET /api/omnia/config` e copia o script do template `#omnia-widget` de `index.html`. No modo v2, define `data-system-id` e, quando disponível, `data-agent-id` antes de carregar `embed.js`. O modo público omite ambos porque o SDK exige um provedor de token quando recebe qualquer um deles. Se a consulta ou o carregamento falhar, o React tenta novamente após dois segundos. Se a falha persistir, usuários autenticados com acesso podem tentar novamente pelo botão no canto inferior direito.
 2. O loader cria o botão flutuante `omnia-embed-button` e injeta no `<head>` um `<link rel="stylesheet">` para `https://projeto-itia-dois.cloud.grupopw2c.com.br/embed-widget.css`.
 3. Ao clicar, o loader cria o iframe `omnia-embed-frame` apontando para `https://projeto-itia-dois.cloud.grupopw2c.com.br/?embed=1&theme=dark&layout=desktop` (em telas pequenas, sem `layout`).
 4. A comunicação pai ↔ iframe usa `postMessage` com validação de `event.origin` e `event.source` no loader. O loader **não** faz `fetch` nem `EventSource`: REST e SSE ocorrem dentro do iframe, sob a CSP do documento do Omnia.
 5. Em desenvolvimento, o plugin `omnia-local` do `vite.config.mts` troca o endereço do loader por `OMNIA_LOCAL_WIDGET_ORIGIN`, desde que seja `http://127.0.0.1:<porta>`. Em produção a tag permanece com a origem pública.
 
 A incorporação pública funciona sem identidade Host. Para habilitar a integração autenticada, consulte a seção de integração v2 abaixo.
+
+## Trocar o agente no Portainer
+
+Na stack AgendaLec, defina `OMNIA_AGENT_ID` com o UUID público do agente e atualize a stack para recriar a API. Um valor inválido impede a inicialização da API. Deixe vazio para omitir o ID do widget e do token. Nunca coloque uma chave secreta nessa variável.
+
+Em v2, confirme antes que o Registry do Omnia aceita o campo `agentId` no token assinado e que o widget suporta `data-agent-id`. Versões com validação estrita que desconhecem o campo rejeitam o token.
+
+Após publicar as imagens com essa implementação, as próximas trocas de ID dispensam recompilação. Recarregue a página e compare o campo `agentId` de `/api/omnia/config` com `document.querySelector('script[src*="embed.js"]')?.dataset.agentId` no console.
 
 ## CSP: onde é definida e qual política chega ao navegador
 
@@ -93,7 +101,7 @@ O teste `server/test/csp.unit.js` (executado pelo CI) falha se alguma dessas per
 
 Se o modo v2 estiver ativo, primeiro siga a reversão do servidor indicada abaixo.
 
-1. Remova o bloco `<script src=".../embed.js" ...></script>` de `index.html`.
+1. Remova o bloco `<template id="omnia-widget">` de `index.html`.
 2. Em `docker/nginx.conf`, restaure `script-src 'self'`, `style-src 'self' 'unsafe-inline'`, remova `frame-src` e, se não houver outras fontes locais, remova `font-src 'self'`.
 3. Opcional: remova o plugin `omnia-local` de `vite.config.mts` e a variável `OMNIA_LOCAL_WIDGET_ORIGIN` dos ambientes locais.
 4. Reconstrua a imagem web e publique. A fonte Inter permanece local; não é necessário voltar a usar Google Fonts.
